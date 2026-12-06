@@ -1,89 +1,133 @@
-#!/bin/bash
+#!/data/data/com.termux/files/usr/bin/bash
 set -euo pipefail
 
-cd "$HOME" || exit 1
+# ---------- Configuracion autocontenida ----------
+# Este script se puede ejecutar solo; no depende de otros scripts.
+# Respeta el orden de la cadena secuencial:
+#   OpenBLAS -> Boost -> NumPy -> HDF5 -> METIS -> SCOTCH -> MUMPS -> MED -> Code_Aster
+export APP_PREFIX="${APP_PREFIX:-/data/data/com.diamon.aster/files/usr}"
+export DESTDIR="${DESTDIR:-${DEST_DIR:-$HOME/fake_root}}"
+export FAKE_USR="${FAKE_USR:-$DESTDIR$APP_PREFIX}"
+export TMX_PREFIX="${TMX_PREFIX:-/data/data/com.termux/files/usr}"
+JOBS="${JOBS:-$(nproc)}"
 
-export APP_PREFIX="/data/data/com.diamon.aster/files/usr"
-export DESTDIR="$HOME/fake_root"
-export FAKE_USR="$DESTDIR$APP_PREFIX"
-export TMX_PREFIX="/data/data/com.termux/files/usr"
+log() {
+  printf '\n=== %s ===\n' "$*"
+}
+
+warn() {
+  printf 'ADVERTENCIA: %s\n' "$*" >&2
+}
+
+die() {
+  printf 'ERROR: %s\n' "$*" >&2
+  exit 1
+}
+
+need_cmd() {
+  local cmd
+  for cmd in "$@"; do
+    command -v "$cmd" >/dev/null 2>&1 \
+      || die "Falta '$cmd' en PATH. Instala los prerrequisitos antes de continuar."
+  done
+}
+
+need_file() {
+  [ -e "$1" ] || die "Falta el archivo: $1"
+}
+
+need_dir() {
+  [ -d "$1" ] || die "Falta el directorio: $1"
+}
+
+verify_git_commit() {
+  local repo="$1"
+  local expected="$2"
+  local actual
+  actual="$(git -C "$repo" rev-parse HEAD)"
+  [ "$actual" = "$expected" ] \
+    || die "Commit inesperado en $repo: $actual (esperado $expected)."
+}
+
+check_elf_16k() {
+  local file="$1"
+  local align count=0
+
+  need_file "$file"
+  command -v readelf >/dev/null 2>&1 || die "Falta readelf (binutils)."
+
+  while read -r align; do
+    [ -n "$align" ] || continue
+    count=$((count + 1))
+    if (( align < 16384 )); then
+      die "$file tiene un segmento LOAD con alineacion $((align)) < 16384."
+    fi
+  done < <(readelf -lW "$file" | awk '$1 == "LOAD" {print $NF}')
+
+  [ "$count" -gt 0 ] || die "No se encontraron segmentos LOAD en $file."
+  echo "OK: $file alineado a 16 KB ($count segmentos LOAD)."
+}
+
+check_hdf5_1_14() {
+  local header="$FAKE_USR/include/H5public.h"
+  local major minor release
+
+  need_file "$header"
+
+  major="$(awk '$1 == "#define" && $2 == "H5_VERS_MAJOR" {print $3; exit}' "$header")"
+  minor="$(awk '$1 == "#define" && $2 == "H5_VERS_MINOR" {print $3; exit}' "$header")"
+  release="$(awk '$1 == "#define" && $2 == "H5_VERS_RELEASE" {print $3; exit}' "$header")"
+
+  [ -n "$major" ] && [ -n "$minor" ] && [ -n "$release" ] \
+    || die "No se pudo determinar la version de HDF5 en $header."
+
+  if [ "$major" != "1" ] || [ "$minor" != "14" ]; then
+    die "HDF5 instalado es ${major}.${minor}.${release}; MED 6.0.1 exige la rama 1.14."
+  fi
+
+  echo "OK: HDF5 ${major}.${minor}.${release} compatible con MED 6.0.1."
+}
+
+# SCOTCH 6.0.4 secuencial, fijado al tag/commit verificado.
+SCOTCH_VERSION="6.0.4"
+SCOTCH_COMMIT="357ab97e9827"
+SRC="$HOME/scotch-${SCOTCH_VERSION}"
+BUILD_LIB="$SRC/lib"
+
+need_cmd hg make clang bison flex llvm-ar llvm-ranlib readelf
 
 mkdir -p "$FAKE_USR/include" "$FAKE_USR/lib" "$FAKE_USR/bin"
 
-# Dependencias necesarias (mercurial eliminado)
-pkg update -y
-pkg install -y wget tar make cmake clang binutils grep sed coreutils \
-  bison flex zlib libandroid-shmem libandroid-posix-semaphore
-
-export PATH="$FAKE_USR/bin:$TMX_PREFIX/bin:$PATH"
-export LD_LIBRARY_PATH="$FAKE_USR/lib:$TMX_PREFIX/lib:${LD_LIBRARY_PATH:-}"
-
-export CC=clang
-export CXX=clang++
-export AR=llvm-ar
-export RANLIB=llvm-ranlib
-export LD=ld.lld
-
-echo "=== Verificando que METIS real ya este instalado (no debe sobrescribirse) ==="
-if [ ! -f "$FAKE_USR/include/metis.h" ]; then
-  echo "ADVERTENCIA: no existe $FAKE_USR/include/metis.h todavia. Se recomienda compilar METIS antes de Scotch."
-else
-  if grep -q "NOT THE ORIGINAL INCLUDE FILE" "$FAKE_USR/include/metis.h" 2>/dev/null; then
-    echo "ADVERTENCIA: el metis.h actual ya es el de compatibilidad de Scotch, no el real."
-  else
-    echo "OK: metis.h real detectado, este script no lo sobrescribira."
-  fi
-fi
-
-export CPPFLAGS="-I$FAKE_USR/include -I$TMX_PREFIX/include"
-
-# -DINTSIZE64 controla SCOTCH_Num (el tipo que ve MUMPS).
-# -DIDXSIZE64 hace que SCOTCH_Idx tambien quede en 64 bits, para coherencia
-# total con METIS ya compilado en 64 bits.
-export COMMON_CFLAGS="-fPIC -O2 -ffile-prefix-map=$DESTDIR= -DINTSIZE64 -DIDXSIZE64 -DCOMMON_FILE_COMPRESS_GZ -DCOMMON_RANDOM_FIXED_SEED -DSCOTCH_RENAME -DSCOTCH_PTHREAD -Drestrict=__restrict -DCOMMON_PTHREAD $CPPFLAGS"
-export CFLAGS="$COMMON_CFLAGS -Wno-error=implicit-function-declaration"
-
-export SHARED_LDFLAGS="-fuse-ld=lld -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -shared -L$FAKE_USR/lib -L$TMX_PREFIX/lib -landroid-shmem -landroid-posix-semaphore -lpthread -lz -lm"
-
-VER="6.0.4"
-SRC="$HOME/scotch-${VER}"
-
-echo "=== Descargando Scotch 6.0.4 (rama secuencial) ==="
+log "Descargando SCOTCH ${SCOTCH_VERSION} (commit ${SCOTCH_COMMIT})"
 rm -rf "$SRC"
-# Nota: Si mercurial no esta, se requiere descargar el tarball manualmente o usar git si existe un mirror.
-# Dado que el script original usaba hg, asumiremos que se debe ajustar la descarga si mercurial no esta.
-# Para este propósito, mantengo el comando pero con la advertencia de que requiere hg si se ejecuta asi.
-# Si el usuario quiere descargar manualmente, deberia proveer la URL del tarball.
-# Asumo que el usuario sabe lo que hace al pedir quitar mercurial pero dejar el comando de clone.
-if ! command -v hg &> /dev/null; then
-    echo "ERROR: mercurial (hg) no está instalado y es necesario para el comando hg clone."
-    echo "Por favor, instale hg o proporcione una alternativa de descarga."
-    exit 1
-fi
-hg clone http://hg.code.sf.net/p/prereq/scotch "$SRC"
+hg clone -u "$SCOTCH_COMMIT" http://hg.code.sf.net/p/prereq/scotch "$SRC"
 
-cd "$SRC/src" || exit 1
+ACTUAL_COMMIT="$(hg -R "$SRC" id -i | sed 's/+$//')"
+[ "$ACTUAL_COMMIT" = "$SCOTCH_COMMIT" ] \
+  || die "Commit inesperado de SCOTCH: $ACTUAL_COMMIT (esperado $SCOTCH_COMMIT)."
 
-echo "=== Parche Bionic: deshabilitar backtrace/execinfo si common.c lo usa ==="
-if [ -f "libscotch/common.c" ] && grep -q "execinfo.h" libscotch/common.c; then
-  sed -i 's/#include <execinfo.h>//* execinfo.h deshabilitado para Bionic *//' libscotch/common.c
-  sed -i 's/backtrace(///backtrace(/g' libscotch/common.c
-fi
+cd "$SRC/src" || die "No se pudo entrar en $SRC/src"
 
-echo "=== Configurando Makefile.inc para generacion de archivos (.a) ==="
-cat << EOF > Makefile.inc
+# SCOTCH 6.0.4 define SCOTCH_randomProc en library_random.c pero olvida
+# declararlo en scotch.h. Clang 21 rechaza la declaracion implicita.
+sed -i '/void[[:space:]]*SCOTCH_randomSeed/a void                        SCOTCH_randomProc  (int);' libscotch/scotch.h
+grep -q 'SCOTCH_randomProc' libscotch/scotch.h \
+  || die "No se pudo parchear scotch.h con SCOTCH_randomProc."
+
+log "Configurando SCOTCH secuencial en 64 bits"
+cat > Makefile.inc <<EOF
 EXE =
 LIB = .a
 OBJ = .o
 
 MAKE = make
-AR = $AR
+AR = $TMX_PREFIX/bin/llvm-ar
 ARFLAGS = -ruv
 CAT = cat
-CCS = $CC
-CCP = $CC
-CCD = $CC
-CFLAGS = $CFLAGS
+CCS = $TMX_PREFIX/bin/clang
+CCP = $TMX_PREFIX/bin/clang
+CCD = $TMX_PREFIX/bin/clang
+CFLAGS = -fPIC -O2 -ffile-prefix-map=$DESTDIR= -DINTSIZE64 -DIDXSIZE64 -DCOMMON_FILE_COMPRESS_GZ -DCOMMON_RANDOM_FIXED_SEED -DSCOTCH_RENAME -DSCOTCH_PTHREAD -Drestrict=__restrict -DCOMMON_PTHREAD -I$FAKE_USR/include -I$TMX_PREFIX/include
 CLIBFLAGS =
 LDFLAGS = -lz -lm -lpthread
 
@@ -92,105 +136,93 @@ LEX = flex -Pscotchyy -olex.yy.c
 LN = ln
 MKDIR = mkdir -p
 MV = mv
-RANLIB = $RANLIB
+RANLIB = $TMX_PREFIX/bin/llvm-ranlib
 YACC = bison -pscotchyy -y -b y
 EOF
 
-echo "=== Compilando Scotch Secuencial y sus dependencias de ESMUMPS ==="
-make scotch esmumps -j"$(nproc)"
+log "Compilando SCOTCH y ESMUMPS"
+make scotch esmumps -j"$JOBS"
 
-echo "=== Reempaquetando archivos .a en .so dinamicos (Metodo MUMPS) ==="
-cd ../lib
+log "Transformando bibliotecas estaticas en compartidas"
+cd "$BUILD_LIB" || die "No se pudo entrar en $BUILD_LIB"
 
 convert_to_so() {
-    local libname="$1"
-    local deps="$2"
-    if [ ! -f "${libname}.a" ]; then
-      echo "ERROR: no se encontro ${libname}.a. Algo fallo en make."
-      exit 1
-    fi
-    echo " -> Creando ${libname}.so"
-    mkdir -p "tmp_${libname}"
-    (cd "tmp_${libname}" && llvm-ar x "../${libname}.a")
-    $CC $SHARED_LDFLAGS -o "${libname}.so" tmp_${libname}/*.o $deps
-    rm -rf "tmp_${libname}"
+  local libname="$1"
+  local deps="$2"
+
+  if [ ! -f "${libname}.a" ]; then
+    die "No se genero ${libname}.a."
+  fi
+
+  echo " -> ${libname}.so"
+  rm -rf "tmp_${libname}"
+  mkdir -p "tmp_${libname}"
+  (cd "tmp_${libname}" && llvm-ar x "../${libname}.a")
+  "$TMX_PREFIX/bin/clang" $SHARED_LDFLAGS \
+    -o "${libname}.so" tmp_${libname}/*.o $deps
+  rm -rf "tmp_${libname}"
 }
+
+export SHARED_LDFLAGS="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -shared -L$FAKE_USR/lib -L$TMX_PREFIX/lib -landroid-shmem -landroid-posix-semaphore -lpthread -lz -lm"
 
 convert_to_so libscotcherr ""
 convert_to_so libscotcherrexit ""
 convert_to_so libscotch "-L. -lscotcherr"
 convert_to_so libesmumps "-L. -lscotch -lscotcherr"
 
-echo "=== Instalando librerias y headers en fake_root ==="
-cd ../src
+log "Instalando SCOTCH en fake_root"
+cd "$SRC/src" || die "No se pudo volver a $SRC/src"
 
-# PARCHE INTEGRADO: excluir el metis.h de compatibilidad de Scotch,
-# para NO sobrescribir el metis.h REAL (compilado en 64 bits desde la rama code_aster).
-echo "--- Copiando headers de Scotch (excluyendo metis.h falso de compatibilidad) ---"
 for h in ../include/*.h; do
   base="$(basename "$h")"
   if [ "$base" = "metis.h" ]; then
-    echo "SALTANDO metis.h de compatibilidad de Scotch (no sobrescribe el METIS real)"
+    echo "Saltando metis.h de compatibilidad de SCOTCH."
     continue
   fi
   cp -f "$h" "$FAKE_USR/include/"
 done
 
-# El metis.h de compatibilidad se guarda aparte, por si algun dia lo necesitas
 mkdir -p "$FAKE_USR/include/scotch-metis-compat"
 if [ -f "../include/metis.h" ]; then
   cp -f "../include/metis.h" "$FAKE_USR/include/scotch-metis-compat/metis.h"
 fi
 
-cp -r ../lib/*.so "$FAKE_USR/lib/"
+cp -f ../lib/*.so "$FAKE_USR/lib/"
 
-echo "=== Bibliotecas Scotch instaladas en fake_root ==="
-ls -lh "$FAKE_USR/lib/"*scotch* "$FAKE_USR/lib/"*esmumps* || true
+need_file "$FAKE_USR/include/scotch.h"
+need_file "$FAKE_USR/lib/libscotch.so"
+need_file "$FAKE_USR/lib/libesmumps.so"
 
-echo "=== Verificando que metis.h REAL siga intacto tras la instalacion ==="
-if [ -f "$FAKE_USR/include/metis.h" ]; then
-  if grep -q "NOT THE ORIGINAL INCLUDE FILE" "$FAKE_USR/include/metis.h"; then
-    echo "ERROR: metis.h fue sobrescrito por el de compatibilidad de Scotch."
-    exit 1
-  fi
-  grep -E "^#define[[:space:]]+IDXTYPEWIDTH" "$FAKE_USR/include/metis.h" || echo "ADVERTENCIA: metis.h no tiene IDXTYPEWIDTH definido."
-  echo "OK: metis.h real permanece intacto."
+if grep -q "NOT THE ORIGINAL INCLUDE FILE" "$FAKE_USR/include/metis.h" 2>/dev/null; then
+  die "metis.h real fue sobrescrito por el de compatibilidad de SCOTCH."
 fi
 
-echo "=== Verificando dependencias de libscotch.so ==="
-if [ -f "$FAKE_USR/lib/libscotch.so" ]; then
-    readelf -d "$FAKE_USR/lib/libscotch.so" | grep NEEDED || true
-fi
+check_elf_16k "$FAKE_USR/lib/libscotch.so"
+readelf -d "$FAKE_USR/lib/libscotch.so" | grep NEEDED || true
 
-echo "=== Verificando alineacion 16KB ==="
-if [ -f "$FAKE_USR/lib/libscotch.so" ]; then
-    readelf -l "$FAKE_USR/lib/libscotch.so" | grep LOAD || true
-fi
-
-echo "=== VERIFICACION FINAL: Scotch en enteros largos (64-bit) ==="
-
-grep -E "^#define[[:space:]]+(SCOTCH_Num|SCOTCH_Idx)" "$FAKE_USR/include/scotch.h" || true
-
+log "Verificando SCOTCH_Num en 64 bits"
 cat > "$HOME/check_scotch_num.c" <<'EOC'
 #include <stdio.h>
 #include "scotch.h"
 int main(void) {
-    printf("sizeof(SCOTCH_Num)=%zu bytes (%zu bits)\n", sizeof(SCOTCH_Num), sizeof(SCOTCH_Num)*8);
-    printf("sizeof(SCOTCH_Idx)=%zu bytes (%zu bits)\n", sizeof(SCOTCH_Idx), sizeof(SCOTCH_Idx)*8);
+    printf("sizeof(SCOTCH_Num)=%zu bytes (%zu bits)\n", sizeof(SCOTCH_Num), sizeof(SCOTCH_Num) * 8);
+    printf("sizeof(SCOTCH_Idx)=%zu bytes (%zu bits)\n", sizeof(SCOTCH_Idx), sizeof(SCOTCH_Idx) * 8);
     return (sizeof(SCOTCH_Num) == 8) ? 0 : 1;
 }
 EOC
 
-"$CC" -I"$FAKE_USR/include" -I"$TMX_PREFIX/include" "$HOME/check_scotch_num.c" \
-  -o "$HOME/check_scotch_num" -L"$FAKE_USR/lib" -lscotch -lscotcherr -lz -lm -lpthread
+"$TMX_PREFIX/bin/clang" -I"$FAKE_USR/include" -I"$TMX_PREFIX/include" \
+  "$HOME/check_scotch_num.c" -o "$HOME/check_scotch_num" \
+  -L"$FAKE_USR/lib" -lscotch -lscotcherr -lz -lm -lpthread
+
+export LD_LIBRARY_PATH="$FAKE_USR/lib:$TMX_PREFIX/lib:${LD_LIBRARY_PATH:-}"
 
 if "$HOME/check_scotch_num"; then
-  echo "OK: SCOTCH_Num confirmado en 64 bits"
+  echo "OK: SCOTCH_Num confirmado en 64 bits."
 else
-  echo "ERROR: SCOTCH_Num NO quedo en 64 bits. Revisa CFLAGS (-DINTSIZE64)."
-  exit 1
+  die "SCOTCH_Num no quedo en 64 bits."
 fi
 
 rm -f "$HOME/check_scotch_num" "$HOME/check_scotch_num.c"
 
-echo "=== RESULTADO: Scotch (secuencial) compilado y VERIFICADO en enteros largos (64-bit) ==="
+log "SCOTCH ${SCOTCH_VERSION} instalado y verificado"

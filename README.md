@@ -1,2 +1,148 @@
-# Calculo_Fisico_Extremo
-Aplicación Android basada en Code Aster
+# Calculo_Fisico_Extremo — Code_Aster 15.5.0 en Termux/Android
+
+Guía de compilación **secuencial** de Code_Aster 15.5.0 para Termux
+(aarch64/Android), con dependencias instaladas en `fake_root` y Boost/NumPy
+propios en `~/aster-deps`.
+
+La cadena secuencial está **compilada y verificada** en este Termux. Incluye
+un script independiente para recompilar Code_Aster con **OpenMP solo en
+Fortran** (`libgomp`, sin `libomp`), todavía pendiente de ejecución completa.
+
+## Versiones fijadas
+
+| Componente | Versión / revisión |
+|---|---|
+| OpenBLAS | 0.3.34 (`e0166008...`) |
+| Boost | 1.90.0 |
+| NumPy | 1.26.4 |
+| HDF5 | 1.14.6 (`7bf34044...`) |
+| METIS | rama `code_aster`, `699afe383cc8` |
+| SCOTCH | 6.0.4, `357ab97e9827` |
+| MUMPS | rama `for_aster`, `768dcb88317b` (5.2.1) |
+| MED | 6.0.1 (`2802c288...`) |
+| Code_Aster | 15.5.0, SHA-256 `9d4344b0...` |
+
+## Orden de compilación secuencial
+
+Los scripts son autocontenidos y se ejecutan **en este orden**:
+
+```bash
+chmod +x *.sh
+
+./build_openblas_custom.sh
+./build_boost_custom.sh
+./build_numpy_custom.sh
+./build_hdf5_custom.sh
+./build_metis_custom_64.sh
+./build_scotch_custom_sequential_64.sh
+./build_mumps_custom_sequential.sh
+./build_medfile_custom.sh
+./build_codeaster_sequential.sh
+```
+
+Cada paso:
+
+- instala en `fake_root/data/data/com.diamon.aster/files/usr` mediante
+  `APP_PREFIX` + `DESTDIR`;
+- usa `clang`/`clang++` para C/C++ y `gfortran` para Fortran;
+- no ejecuta `pkg update` ni instala `gcc-default-14`;
+- no compila MPI, OpenMPI, PMIx, PRRTE, PT-SCOTCH, ParMETIS ni ScaLAPACK;
+- borra únicamente su propio árbol fuente al empezar.
+
+Code_Aster se compila con `-fdefault-integer-8` y `JOBS=4` (configurable con
+`JOBS`).
+
+## Verificación
+
+```bash
+bash smoke/verify_install.sh
+```
+
+Comprueba binarios, shebang de Termux, símbolos de MUMPS, dependencias
+resueltas, alineación de 16 KB, `run_aster --version` y un smoke test
+`DEBUT()/FIN()`. La instalación validada terminó con:
+
+```
+DIAGNOSTIC JOB : OK
+EXECUTION_CODE_ASTER_EXIT=0
+=== INSTALACION VERIFICADA ===
+```
+
+## OpenMP (solo Fortran)
+
+El repositorio incluye `build_codeaster_openmp.sh`, que recompila **solo
+Code_Aster**:
+
+```bash
+./build_codeaster_openmp.sh
+```
+
+Características:
+
+- Copia `fake_root` a `fake_root_backup_sequential` antes de tocar nada.
+- Mantiene `--disable-openmp` para que waf no añada `-fopenmp` a clang/clang++.
+- Compila Fortran con `-fopenmp -DASTER_HAVE_OPENMP`.
+- **El enlace de `libbibfor.so` lo hace gfortran**, con `libgomp.a` estático.
+- No usa `libomp`; así no se mezclan dos runtimes OpenMP.
+- Verifica `GOMP_parallel` en `libbibfor.so` y que `libaster.so` no dependa de
+  `libomp.so`.
+
+La build OpenMP aún no se ha ejecutado de principio a fin en este equipo. La
+parte crítica (enlace estático de `libgomp` con gfortran) sí está comprobada.
+Los detalles están en `NOTA_RECOMPILACION_CODE_ASTER_OPENMP.md`.
+
+## Documentación
+
+- `README_SECUENCIAL.md`: guía detallada, decisiones, parches Android y
+  solución de problemas.
+- `NOTA_RECOMPILACION_CODE_ASTER_OPENMP.md`: diseño y verificación de la
+  variante OpenMP.
+
+## Estructura del repositorio
+
+Los 9 scripts de la cadena secuencial y el script OpenMP están en la raíz.
+También se conservan los scripts de la cadena MPI/paralela y de otros
+componentes (OpenMPI, PMIx, PRRTE, ParMETIS, PT-SCOTCH, ScaLAPACK, TFEL, OCCT,
+Tcl/Tk, Gmsh), que no forman parte de esta cadena secuencial.
+
+Se eliminaron las versiones antiguas que quedaron sustituidas por los scripts
+validados:
+
+- `build_codeaster_custom.sh`
+- `build_codeaster_custon_n.sh`
+- `build_numpy_from_source.sh`
+- `build_mumps_custom_sequential_64.sh`
+- `build_mumps_customl_64.sh`
+
+## Requisitos
+
+Termux con:
+
+```bash
+pkg install clang gfortran make cmake ninja git mercurial wget tar \
+  binutils grep sed coreutils findutils gawk zlib bison flex \
+  python3.11 python3.11-pip patchelf pkg-config \
+  libandroid-shmem libandroid-posix-semaphore
+```
+
+No se debe ejecutar `pkg update`: el equipo validado usa GCC/GCC-Fortran 16 y
+degradarlo puede romper la cadena. El `python3` de Termux es 3.14; los módulos
+C de Code_Aster se compilan contra **Python 3.11** y los lanzadores eligen
+explícitamente un intérprete 3.11.
+
+## Notas Android
+
+- `ASTER_TMPDIR` apunta a `$PREFIX/tmp` porque `/tmp` es de solo lectura.
+- `profile.sh` se hace relocalizable con `ASTER_PROFILE_PREFIX`, para que
+  `fake_root` encuentre `elem.1` y los directorios de datos.
+- `catalo/wscript` usa un límite JEVEUX de 32768 MB y respeta `--destdir`.
+- `libbibfor.so` incluye `libgfortran.a` completa para unificar la tabla de
+  unidades de `OPEN`/`INQUIRE`/`CLOSE`.
+- Los módulos C se compilan con `PY_SSIZE_T_CLEAN` para Python 3.11.
+- Se adaptaron los alias obsoletos `numpy.int`, `numpy.float` y
+  `numpy.complex` a NumPy 1.26.
+
+## Licencia
+
+Consulta `LICENSE`. Code_Aster y las dependencias conservan sus licencias
+originales.
