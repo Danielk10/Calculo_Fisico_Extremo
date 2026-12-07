@@ -1,10 +1,10 @@
 # Nota: recompilación de Code_Aster 15.5.0 con OpenMP
 
 **Fecha:** 2026-12-05 (actualizada el 2026-12-06)  
-**Estado:** el script `build_codeaster_openmp.sh` está implementado. La build
-OpenMP completa aún no se ha ejecutado; la instalación validada en `fake_root`
-es secuencial y sin OpenMP. La parte crítica (gfortran enlazando `libgomp.a`
-estático, sin `libomp`) sí está comprobada en este Termux.
+**Estado:** la build OpenMP se compiló y verificó en este Termux el
+2026-12-06. `fake_root` contiene la instalación OpenMP; la build secuencial
+queda archivada en `~/fake_root_code_aster.tar.gz`. `libbibfor.so` enlaza
+`libgomp.a` de forma estática y no depende de `libomp`.
 
 ---
 
@@ -51,8 +51,8 @@ Ventaja: un único runtime OpenMP (`libgomp`), sin mezclar `libomp` y `libgomp` 
 ### 3.1 Script `build_codeaster_openmp.sh`
 
 El repositorio incluye `build_codeaster_openmp.sh`, derivado del secuencial
-validado. Antes de compilar crea `fake_root_backup_sequential` y ya implementa
-los cambios de las secciones siguientes.
+validado. Instala sobre `fake_root` y no crea respaldos: haz tu propia copia
+antes de ejecutarlo. Ya implementa los cambios de las secciones siguientes.
 
 #### a) Mantener `--disable-openmp` en `waf configure`
 
@@ -237,16 +237,16 @@ Las dependencias se pueden reutilizar desde `fake_root`; solo se reinstala Code_
 export LD_LIBRARY_PATH="$HOME/fake_root_openmp/data/data/com.diamon.aster/files/usr/lib:$PREFIX/lib"
 ```
 
-### Opción B: copia de seguridad
+### Opción B: copia de seguridad manual
 
-`build_codeaster_openmp.sh` ya hace esta copia automáticamente la primera vez:
+El script no crea respaldos. Si decides instalar sobre el mismo `fake_root`,
+haz la copia tú antes:
 
 ```bash
 cp -a "$HOME/fake_root" "$HOME/fake_root_backup_sequential"
 ```
 
-Así se puede volver atrás si la build OpenMP falla. Si el respaldo ya existe,
-el script no lo sobrescribe.
+Así se puede volver atrás si la build OpenMP falla.
 
 ---
 
@@ -292,8 +292,19 @@ No aplicarlo en 15.5: no hace falta y añadiría ruido.
 
 ## 9. Checklist para la nueva compilación
 
+### Resultado de la build (2026-12-06)
+
+- `run_aster --version`: `code_aster 15.5.0 (n/a)`.
+- `nm -D libbibfor.so | grep ' T GOMP_parallel$'`: presente.
+- `readelf -d libaster.so`: sin `libomp.so` ni `libgomp.so`.
+- `smoke/verify_install.sh`: `exit=0`, `DIAGNOSTIC JOB : OK`.
+- `smoke_4cpus.export` con `OMP_NUM_THREADS=4`: `exit=0`,
+  `DIAGNOSTIC JOB : OK`.
+- `smoke.export` con `OMP_NUM_THREADS=1`: `exit=0`,
+  `DIAGNOSTIC JOB : OK`.
+
 - [x] Crear `build_codeaster_openmp.sh`.
-- [x] Copiar `fake_root` a `fake_root_backup_sequential` antes de compilar.
+- [x] Hacer tu propia copia de seguridad de `fake_root` antes de ejecutar (el script no la crea).
 - [x] Mantener `--disable-openmp` (Opción 3).
 - [x] Añadir `-fopenmp -DASTER_HAVE_OPENMP` a `FCFLAGS`/`FFLAGS`.
 - [x] Añadir `gomp` y la ruta de `libgomp.a` en `custom_config_alt.py`.
@@ -302,10 +313,10 @@ No aplicarlo en 15.5: no hace falta y añadiría ruido.
 - [x] Enlazar `libbibfor.so` con gfortran e insertar `-fopenmp`.
 - [x] Verificar `nm -D bibfor.so | grep GOMP_parallel`.
 - [x] Verificar que `libaster.so` no depende de `libomp.so`.
-- [ ] Ejecutar la build OpenMP completa.
-- [ ] Probar un caso con `OMP_NUM_THREADS=1` y otro con `4`.
+- [x] Ejecutar la build OpenMP completa.
+- [x] Probar un caso con `OMP_NUM_THREADS=1` y otro con `4`.
 - [ ] Comparar tiempos, memoria y resultados.
-- [x] Conservar la build secuencial como respaldo.
+- [x] Conservar la build secuencial como respaldo (`fake_root_code_aster.tar.gz`).
 
 ---
 
@@ -319,13 +330,14 @@ gfortran -print-file-name=libgomp.a
 ls -lh "$PREFIX/lib/libomp.a"
 
 # Dependencias de la biblioteca principal
-readelf -d "$FAKE_USR/lib/libaster.so" | grep NEEDED
+readelf -d "$FAKE_USR/lib/aster/libaster.so" | grep NEEDED
 
 # Símbolos OpenMP
-nm -D "$FAKE_USR/lib/bibfor.so" | grep GOMP_
+nm -D "$FAKE_USR/lib/aster/libbibfor.so" | grep GOMP_
 
 # Resolución en tiempo de ejecución
-LD_LIBRARY_PATH="$FAKE_USR/lib:$PREFIX/lib" ldd "$FAKE_USR/lib/libaster.so"
+LD_LIBRARY_PATH="$FAKE_USR/lib/aster:$FAKE_USR/lib:$PREFIX/lib" \
+  ldd "$FAKE_USR/lib/aster/libaster.so"
 ```
 
 ---
@@ -336,4 +348,5 @@ LD_LIBRARY_PATH="$FAKE_USR/lib:$PREFIX/lib" ldd "$FAKE_USR/lib/libaster.so"
 - **Sí** hace falta `libgomp.a`, que ya viene con gfortran.
 - El enfoque más seguro es **OpenMP solo en Fortran** + `libgomp` estático dentro de `bibfor.so`.
 - El enfoque CalculiX (`--enable-openmp`, `-fopenmp=libomp`, `-lomp`) también es posible, pero mezcla dos runtimes y es más frágil.
-- La build secuencial actual debe conservarse como respaldo.
+- La build secuencial queda archivada en `~/fake_root_code_aster.tar.gz`; la
+  build OpenMP activa está en `fake_root`.

@@ -7,7 +7,8 @@ set -euo pipefail
 #   - C/C++ se compilan SIN -fopenmp (no se enlaza libomp).
 #   - Fortran usa -fopenmp -DASTER_HAVE_OPENMP.
 #   - libbibfor.so lo enlaza gfortran con -fopenmp y libgomp.a.
-#   - Se conserva una copia de fake_root en fake_root_backup_sequential.
+# No crea respaldos: si quieres conservar la build secuencial, copia fake_root
+# antes de ejecutar este script.
 export APP_PREFIX="${APP_PREFIX:-/data/data/com.diamon.aster/files/usr}"
 export DESTDIR="${DESTDIR:-${DEST_DIR:-$HOME/fake_root}}"
 export FAKE_USR="${FAKE_USR:-$DESTDIR$APP_PREFIX}"
@@ -95,14 +96,6 @@ cd "$HOME" || exit 1
 
 # La version OpenMP no usa MPI; evita que una variable residual lo active.
 unset ENABLE_MPI
-
-# ---------- Respaldo de la instalacion secuencial ----------
-SEQ_BACKUP="$HOME/fake_root_backup_sequential"
-if [ ! -d "$SEQ_BACKUP" ]; then
-  need_dir "$HOME/fake_root"
-  log "Creando respaldo de fake_root en $SEQ_BACKUP"
-  cp -a "$HOME/fake_root" "$SEQ_BACKUP"
-fi
 
 # ---------- Rutas de Python, Boost y NumPy ----------
 # Si existe el manifiesto antiguo se reutiliza, pero NO es obligatorio.
@@ -879,5 +872,4 @@ fi
 echo "OK: OpenMP Fortran con libgomp; libomp ausente."
 echo
 echo "=== Code_Aster $VER OpenMP instalado correctamente ==="
-echo "Respaldo secuencial: $SEQ_BACKUP"
 echo "Ejecuta con: OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1 $FAKE_USR/bin/run_aster ..."

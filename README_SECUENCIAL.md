@@ -5,7 +5,7 @@ Esta carpeta contiene **9 scripts independientes** para compilar Code_Aster
 `build_all_sequential.sh`.
 
 El orden sí es obligatorio porque cada script consume lo que deja el anterior.
-El repositorio original `~/Calculo_Fisico_Extremo` no se modifica.
+Los scripts también están en el repositorio `~/Calculo_Fisico_Extremo`.
 
 No se compilan OpenMPI, PMIx, PRRTE, PT-SCOTCH, ParMETIS ni ScaLAPACK.
 
@@ -31,6 +31,8 @@ No se compilan OpenMPI, PMIx, PRRTE, PT-SCOTCH, ParMETIS ni ScaLAPACK.
   alineación a 16 KB, `run_aster --version` y smoke test `DEBUT()/FIN()` con
   `DIAGNOSTIC JOB : OK` y `EXECUTION_CODE_ASTER_EXIT=0`.
 - `elem.1` (36 MB) generado e instalado en `lib/aster/elem.1`.
+- La variante OpenMP se compiló sobre este `fake_root` el 6 de diciembre de
+  2026 y pasó `smoke/verify_install.sh` y el smoke con `OMP_NUM_THREADS=4`.
 - Las fuentes (`src-15.5.0`, `mumps-aster`) y los archivos temporales se
   eliminaron tras verificar. Los registros de compilación no se incluyen en el
   repositorio.
@@ -185,8 +187,8 @@ si falta algo. No intenta compilar dependencias ajenas ni borra `fake_root`.
 
 ## Recompilacion con OpenMP
 
-Una vez validada la instalacion secuencial, se puede recompilar **solo
-Code_Aster** con OpenMP:
+La variante OpenMP ya se compiló y verificó sobre este `fake_root`. Para
+recompilar **solo Code_Aster** con OpenMP:
 
 ```bash
 ./build_codeaster_openmp.sh
@@ -194,14 +196,20 @@ Code_Aster** con OpenMP:
 
 El script:
 
-1. Copia `fake_root` a `fake_root_backup_sequential` antes de tocar nada.
-2. Mantiene `--disable-openmp` en `waf configure` para que waf **no** añada
+1. Mantiene `--disable-openmp` en `waf configure` para que waf **no** añada
    `-fopenmp` a clang/clang++ ni enlace `libomp`.
-3. Compila solo Fortran con `-fopenmp -DASTER_HAVE_OPENMP`.
-4. Enlaza `libbibfor.so` con **gfortran**, que incluye `libgomp.a` de forma
+2. Compila solo Fortran con `-fopenmp -DASTER_HAVE_OPENMP`.
+3. Enlaza `libbibfor.so` con **gfortran**, que incluye `libgomp.a` de forma
    estatica. No hay `libgomp.so` en Termux y no se usa `libomp`.
-5. Verifica `GOMP_parallel` en `libbibfor.so` y que `libaster.so` no dependa
+4. Verifica `GOMP_parallel` en `libbibfor.so` y que `libaster.so` no dependa
    de `libomp`.
+
+Esta build se verificó con `smoke/verify_install.sh` y con
+`smoke/smoke_4cpus.export` (`OMP_NUM_THREADS=4`, `OPENBLAS_NUM_THREADS=1`);
+ambos terminaron con `DIAGNOSTIC JOB : OK`.
+
+El script **no crea respaldos**: instala sobre `fake_root`. Si quieres
+conservar la build secuencial, copia `fake_root` antes de ejecutarlo.
 
 En ejecucion, reparte los 4 nucleos entre OpenMP y OpenBLAS, por ejemplo:
 

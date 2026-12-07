@@ -1,12 +1,11 @@
 # Calculo_Fisico_Extremo — Code_Aster 15.5.0 en Termux/Android
 
-Guía de compilación **secuencial** de Code_Aster 15.5.0 para Termux
+Guía de compilación **secuencial y OpenMP** de Code_Aster 15.5.0 para Termux
 (aarch64/Android), con dependencias instaladas en `fake_root` y Boost/NumPy
 propios en `~/aster-deps`.
 
-La cadena secuencial está **compilada y verificada** en este Termux. Incluye
-un script independiente para recompilar Code_Aster con **OpenMP solo en
-Fortran** (`libgomp`, sin `libomp`), todavía pendiente de ejecución completa.
+La cadena secuencial y la variante **OpenMP solo en Fortran** (`libgomp`, sin
+`libomp`) están **compiladas y verificadas** en este Termux.
 
 ## Versiones fijadas
 
@@ -60,7 +59,7 @@ bash smoke/verify_install.sh
 
 Comprueba binarios, shebang de Termux, símbolos de MUMPS, dependencias
 resueltas, alineación de 16 KB, `run_aster --version` y un smoke test
-`DEBUT()/FIN()`. La instalación validada terminó con:
+`DEBUT()/FIN()`. La instalación secuencial validada terminó con:
 
 ```
 DIAGNOSTIC JOB : OK
@@ -79,7 +78,8 @@ Code_Aster**:
 
 Características:
 
-- Copia `fake_root` a `fake_root_backup_sequential` antes de tocar nada.
+- No crea respaldos: instala sobre `fake_root`. Haz tu propia copia antes si
+  quieres conservar la build secuencial.
 - Mantiene `--disable-openmp` para que waf no añada `-fopenmp` a clang/clang++.
 - Compila Fortran con `-fopenmp -DASTER_HAVE_OPENMP`.
 - **El enlace de `libbibfor.so` lo hace gfortran**, con `libgomp.a` estático.
@@ -87,8 +87,14 @@ Características:
 - Verifica `GOMP_parallel` en `libbibfor.so` y que `libaster.so` no dependa de
   `libomp.so`.
 
-La build OpenMP aún no se ha ejecutado de principio a fin en este equipo. La
-parte crítica (enlace estático de `libgomp` con gfortran) sí está comprobada.
+La build OpenMP se compiló y verificó el **6 de diciembre de 2026**:
+
+- `smoke/verify_install.sh` terminó con `exit=0` y `DIAGNOSTIC JOB : OK`.
+- `smoke/smoke_4cpus.export` con `OMP_NUM_THREADS=4` y
+  `OPENBLAS_NUM_THREADS=1` terminó con `exit=0` y `DIAGNOSTIC JOB : OK`.
+- `libbibfor.so` exporta `GOMP_parallel`; `libaster.so` no depende de
+  `libomp.so` ni de `libgomp.so`.
+
 Los detalles están en `NOTA_RECOMPILACION_CODE_ASTER_OPENMP.md`.
 
 ## Documentación
