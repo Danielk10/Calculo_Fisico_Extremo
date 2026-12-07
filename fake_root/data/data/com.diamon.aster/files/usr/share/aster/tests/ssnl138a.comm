@@ -1,0 +1,164 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2020 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET', ), DEBUG=_F(SDVERI='NON'))
+
+MAILLAGE  =  LIRE_MAILLAGE(FORMAT='MED')
+
+
+MA         = CREA_MAILLAGE( MAILLAGE = MAILLAGE,
+                            LINE_QUAD = _F(TOUT = 'OUI'),
+                          )
+
+
+TEMPS1     = DEFI_LIST_REEL( DEBUT=1.10,
+                             INTERVALLE=(_F(JUSQU_A=1.19,
+                             NOMBRE=6,),
+                                         _F(JUSQU_A=1.28,
+                             NOMBRE=1,),)
+                           )
+
+
+MATER      = DEFI_MATERIAU( ELAS = _F(E  = 1.0,
+                                      NU = 0.,
+                                      ALPHA = 0.,
+                                     ),
+                            ECRO_LINE  = _F(SY = 0.01, D_SIGM_EPSI = 2.0),
+                            NON_LOCAL  = _F(C_GRAD_VARI = 1.0)
+                          )
+
+
+CHMAT      = AFFE_MATERIAU(MAILLAGE=MA,
+                           AFFE=_F(TOUT='OUI',
+                                   MATER=MATER),)
+
+COEF1      = DEFI_FONCTION( NOM_PARA    = 'INST',
+                            PROL_DROITE = 'LINEAIRE',
+                            VALE=( 0.0,  0.0,
+                                   1.0,  2.0,)
+                          )
+
+
+MO         = AFFE_MODELE(MAILLAGE=MA,
+                         AFFE=_F(TOUT='OUI',
+                                 PHENOMENE='MECANIQUE',
+                                 MODELISATION='D_PLAN_GVNO',
+                                ),
+                        )
+
+#***********************************************************************
+#    CHARGEMENT MECANIQUE
+#***********************************************************************
+
+CH_U1  = AFFE_CHAR_CINE( MODELE    = MO,
+                         MECA_IMPO = _F( GROUP_MA  = 'Gauche',
+                                         DX        =  0.,
+                                         )
+                        )
+
+CH_U2  = AFFE_CHAR_CINE( MODELE    = MO,
+                         MECA_IMPO = _F( GROUP_MA  = 'Droite',
+                                         DX        =  1.,
+                                         )
+                        )
+
+CH_U3  = AFFE_CHAR_CINE( MODELE    = MO,
+                         MECA_IMPO = _F( GROUP_MA  = 'Haut',
+                                         DY        =  0.,
+                                         )
+                        )
+
+CH_U4  = AFFE_CHAR_CINE( MODELE    = MO,
+                         MECA_IMPO = _F( GROUP_MA  = 'Bas',
+                                         DY        =  0.,
+                                         )
+                        )
+
+#***********************************************************************
+#    CALCUL NON LOCAL
+#***********************************************************************
+
+EVOL   = STAT_NON_LINE( MODELE     = MO,
+                        CHAM_MATER = CHMAT,
+                        EXCIT      = ( _F( CHARGE        = CH_U1),
+                                       _F( CHARGE        = CH_U2,
+                                           FONC_MULT     = COEF1),
+                                       _F( CHARGE        = CH_U3),
+                                       _F( CHARGE        = CH_U4),
+                                     ),
+                        CRIT_STAB  = _F( TYPE            ='STABILITE',
+                                         RIGI_GEOM       = 'NON',
+                                         NMAX_CHAR_CRIT       = 25,
+                                         COEF_DIM_ESPACE = 2,
+                                         DDL_STAB        = ('DAMG'),
+                                         INST=(1.19, 1.28),
+                                        ),
+                        COMPORTEMENT  = _F( TOUT            = 'OUI',
+                                         RELATION        = 'ENDO_CARRE',
+                                         ),
+                        NEWTON     = _F( MATRICE         = 'TANGENTE',
+                                         REAC_ITER_ELAS  = 1,
+                                         REAC_ITER       = 1,),
+                        CONVERGENCE= _F( RESI_GLOB_RELA  = 1.E-6,),
+                        SOLVEUR= _F(METHODE='MUMPS', PCENT_PIVOT=40, POSTTRAITEMENTS="FORCE"),
+                        INCREMENT  = _F( LIST_INST       = TEMPS1,),
+                        AFFICHAGE  = _F( INFO_RESIDU     = 'OUI',),
+                     )
+
+#***********************************************************************
+#    TEST DU CRITERE DE STABILITE
+#***********************************************************************
+
+TABSPEC0=RECU_TABLE(CO=EVOL,
+                   NOM_TABLE='ANALYSE_MODALE',)
+
+TEST_TABLE(
+           VALE_CALC=3.430937711123401E-08,
+           NOM_PARA='CHAR_STAB',
+           TABLE=TABSPEC0,
+           FILTRE=(
+                   _F(CRIT_COMP='EQ',
+                      NOM_PARA='TYPE_MODE',
+                      VALE_K='MODE_STAB',),
+                   _F(CRIT_COMP='EQ',
+                      NOM_PARA='NUME_MODE',
+                      VALE_I=1,),
+                   _F(NOM_PARA='INST',
+                      VALE=1.19,),
+                   ),
+           )
+
+TEST_TABLE(
+           VALE_CALC=-5.598244328084313E-09,
+           NOM_PARA='CHAR_STAB',
+           TABLE=TABSPEC0,
+           FILTRE=(
+                   _F(CRIT_COMP='EQ',
+                      NOM_PARA='TYPE_MODE',
+                      VALE_K='MODE_STAB',),
+                   _F(CRIT_COMP='EQ',
+                      NOM_PARA='NUME_MODE',
+                      VALE_I=1,),
+                   _F(NOM_PARA='INST',
+                      VALE=1.28,),
+                   ),
+           )
+
+
+FIN()

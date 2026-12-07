@@ -1,0 +1,75 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+import code_aster
+
+code_aster.init("--test", "--continue")
+
+test = code_aster.TestCase()
+
+# Using Python binding for behaviour
+study = code_aster.StudyDescription(MOMEC2, CHMAT)
+dProblem = code_aster.DiscreteProblem(study)
+
+# With default values: no initial state, no implex and info=1
+behav = dProblem.createBehaviour(
+    COMPORTEMENT=(
+        _F(RELATION="ELAS", MAILLE="M5"),
+        _F(RELATION="VMIS_CINE_LINE",
+           MAILLE=("M1", "M3", "M7", "M8", "M9")),))
+
+# the same all arguments
+behav = dProblem.createBehaviour(
+    COMPORTEMENT=(
+        _F(RELATION="ELAS", MAILLE="M5"),
+        _F(RELATION="VMIS_CINE_LINE",
+           MAILLE=("M1", "M3", "M7", "M8", "M9")),),
+    SIGM_INIT="NON",
+    IMPLEX="NON",
+    INFO=1)
+
+behavField=behav.getBehaviourField()
+
+with test.assertRaisesRegex(RuntimeError, "Unexpected value.*COMPORTEMENT"):
+    dProblem.createBehaviour(COMPORTEMENT="ELAS")
+
+dico_par = U2_2.getAccessParameters()
+test.assertEqual(sorted(dico_par.keys()), ['INST', 'NUME_ORDRE'])
+test.assertEqual(dico_par['NUME_ORDRE'], [0, 1, 2])
+test.assertEqual(dico_par['INST'], [60.0, 80.0, 100.0])
+
+test.assertEqual(U2_2.getFieldsOnNodesNames(), ['DEPL'])
+test.assertEqual(U2_2.getFieldsOnCellsNames(), ['SIEF_ELGA', 'VARI_ELGA'])
+
+ranks = dico_par['NUME_ORDRE']
+rf = U2_2.getFieldOnNodesReal('DEPL', ranks[0] + 1)
+sf = rf.exportToSimpleFieldOnNodes()
+
+test.assertAlmostEqual(sf.getValues()[6], 0.314065725792971)
+test.assertEqual(sf.getNameOfComponents(), ['DX', 'DY'])
+test.assertEqual(sf.getNumberOfComponents(), 2)
+test.assertEqual(sf.getNumberOfNodes(), 16)
+test.assertEqual(sf.getNameOfComponent(0), 'DX')
+
+with test.assertRaisesRegex(RuntimeError, "Out of range"):
+    name = sf.getNameOfComponent(5)
+
+test.printSummary()
+
+code_aster.close()

@@ -1,0 +1,375 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET',),DEBUG=_F(SDVERI='OUI'))
+
+from math import *
+
+# MODELISATION C : CHARGEMENT SUR LES BORDS DU DOMAINE, MAILLES TRIA3, ENRICHISSEMENT GEOMETRIQUE
+
+#*********************************************************
+#                    GEOMETRIE
+#                    *********
+#     Parametres a modifier avec le maillage
+#*********************************************************
+#
+# LARGEUR DE L EPROUVETTE SELON X
+W = 0.2 
+#
+# HAUTEUR DE L EPROUVETTE SELON Y
+H = 0.5 
+#
+# NOMBRE D ELEMENTS SELON X
+NX = 100. 
+#
+# NOMBRE D ELEMENTS SELON Y
+NY = 100. 
+#
+# precision
+eps = sqrt((W/NX)**2+(H/NY)**2)
+
+#*********************************************************
+
+# LONGUEUR DE LA FISSURE
+A = 0.04
+
+# PRESSION APPLIQUEE SUR LES FACES INFERIEURE ET SUPERIEURE
+PRES=-1.e6
+
+# DEFINITION DU MATERIAU
+E   = 210E9
+nu  = 0.3
+ACIER=DEFI_MATERIAU(ELAS=_F(E=E,NU=nu))
+
+#*********************************************************
+
+# ANGLES D INCLINAISON DE LA FISSURE (EN DEGRES)
+alphaf = [0., 30., 60.] 
+
+# DEFINITION DES COURONNES POUR LE CALCUL DES SIF
+RI=[0.1*A,   eps]
+RS=[0.3*A, 3*eps]
+
+#----------------------------------------------
+#                MAILLAGE, MODELE INITIAL
+#----------------------------------------------
+
+
+MAILLAGE = LIRE_MAILLAGE(FORMAT='GIBI',
+                         UNITE=19,
+                         )
+
+MAILLAGE=DEFI_GROUP(reuse =MAILLAGE,
+                    MAILLAGE=MAILLAGE,
+                    CREA_GROUP_NO=(_F(NOM='NA',OPTION='ENV_SPHERE',POINT=(-W/2.,0.),PRECISION=eps/4.,RAYON=eps/4.),
+                                   _F(NOM='NB',OPTION='ENV_SPHERE',POINT=(+W/2.,0.),PRECISION=eps/4.,RAYON=eps/4.),
+                                   _F(NOM='NC',OPTION='ENV_SPHERE',POINT=(0.,-H/2.),PRECISION=eps/4.,RAYON=eps/4.),
+                                   _F(NOM='ND',OPTION='ENV_SPHERE',POINT=(0.,+H/2.),PRECISION=eps/4.,RAYON=eps/4.),
+                                   ),
+                    INFO=2)
+                    
+MODELEIN=AFFE_MODELE(MAILLAGE=MAILLAGE,
+                     AFFE=_F(GROUP_MA=('SURF','LIG1','LIG3'),
+                             PHENOMENE='MECANIQUE',
+                             MODELISATION='D_PLAN'))
+
+MAILLAGE=MODI_MAILLAGE(reuse =MAILLAGE,
+                       MAILLAGE=MAILLAGE,
+                       ORIE_PEAU=_F(GROUP_MA_PEAU=('LIG1','LIG3',),),
+                       )
+
+#----------------------------------------------
+#         DEBUT DE LA BOUCLE SUR LES ANGLES
+#----------------------------------------------
+
+nbcalc = len(alphaf)
+alpha = [None]*nbcalc
+FISS = [None]*nbcalc
+MODELK = [None]*nbcalc
+CHMA = [None]*nbcalc
+CH = [None]*nbcalc
+RESU = [None]*nbcalc
+RESU = [None]*nbcalc
+PK1 = [None]*nbcalc
+PK2 = [None]*nbcalc
+
+nbc=len(RI)
+SIF_1 = [None]*(nbc*nbcalc)
+SIF_2 = [None]*(nbc*nbcalc)
+TG_1 = [None]*(nbc*nbcalc)
+
+VAL_CALC = [
+    256624.33839,
+    256624.33839,
+    0.285515889442,
+    -147.931012491,
+    147.93101249,
+    256378.598636,
+    256378.598636,
+    0.284902453003,
+    -77.1462362776,
+    77.1462362762,
+    258254.976647,
+    987.620724737,
+    258254.976647,
+    -987.620724738,
+    193309.34718944322,
+    193236.1982944456,
+    0.21448989316120362,
+    109628.06663640498,
+    109654.96937466106,
+    193341.4304983928,
+    193382.4747580303,
+    0.21432695146487973,
+    109651.85735800806,
+    109684.13219700608,
+    193802.79657961856,
+    112247.6215078358,
+    193331.08595208856,
+    111708.88217116825,
+    65111.998191356295,
+    65044.79439425379,
+    0.07145488718038014,
+    110641.99156057375,
+    110613.6596424306,
+    65084.97486958445,
+    65024.52261952133,
+    0.07138132965391189,
+    110686.44294776689,
+    110719.79339156173,
+    64587.4197578639,
+    110676.43688859518,
+    64921.238041692195,
+    111513.70555214328,
+          ]
+ct = -1 
+
+for i in range(nbcalc) :
+
+   alpha = alphaf[i]*pi/180.
+
+   FISS[i]=DEFI_FISS_XFEM(MAILLAGE=MAILLAGE,
+                          DEFI_FISS=_F(
+                                       FORM_FISS  = 'SEGMENT',
+                                       PFON_ORIG  = (-A*cos(alpha)/2,-A*sin(alpha)/2, 0.),
+                                       PFON_EXTR  = ( A*cos(alpha)/2, A*sin(alpha)/2, 0.),
+                                       ),
+                          TYPE_ENRI_FOND='GEOMETRIQUE',
+                          NB_COUCHES=5,
+                          )
+
+   MODELK[i]=MODI_MODELE_XFEM(MODELE_IN=MODELEIN,FISSURE=FISS[i])
+
+   CHMA[i]=AFFE_MATERIAU(MAILLAGE=MAILLAGE,
+                         MODELE=MODELK[i],
+                         AFFE=_F(TOUT = 'OUI',
+                                 MATER=ACIER))
+
+   CH[i]=AFFE_CHAR_MECA(MODELE=MODELK[i],
+                        DDL_IMPO=(_F(GROUP_NO=('NA','NB',),DY=0.),
+                                  _F(GROUP_NO=('NC','ND',),DX=0.),),
+                        PRES_REP=_F(GROUP_MA=('LIG1','LIG3',),PRES=PRES))
+
+   RESU[i]=MECA_STATIQUE(MODELE=MODELK[i],
+                         CHAM_MATER=CHMA[i],
+                         EXCIT=_F(CHARGE=CH[i]))
+
+   # SOLUTION ANALYTIQUE (handbook tada p42)
+   fab=1.0+0.128*(A/W)-0.288*(A/W)**2+1.525*(A/W)**3
+   K1REF=-PRES*sqrt(pi*A/2.)*fab*cos(alpha)**2
+   K2REF=-PRES*sqrt(pi*A/2.)*fab*cos(alpha)*sin(alpha)
+   GREF = (1-nu**2)/E*(K1REF**2+K2REF**2)
+
+   for j in range(0,nbc) :
+      k = i*nbc + j
+      SIF_1[k]=CALC_G_XFEM(RESULTAT=RESU[i],
+                     OPTION='CALC_K_G',
+                     THETA=_F(FISSURE=FISS[i],
+                              R_INF=RI[j],
+                              R_SUP=RS[j]))
+
+      SIF_2[k]=CALC_G_XFEM(RESULTAT=RESU[i],
+                     OPTION='CALC_K_G',
+                     THETA=_F(FISSURE=FISS[i],
+                              NUME_FOND=2,
+                              R_INF=RI[j],
+                              R_SUP=RS[j]))
+
+      TG_1[k]=CALC_G_XFEM(RESULTAT=RESU[i],
+                     THETA=_F(FISSURE=FISS[i],
+                              R_INF=RI[j],
+                              R_SUP=RS[j]))
+
+      IMPR_TABLE(TABLE=SIF_1[k])
+      IMPR_TABLE(TABLE=SIF_2[k])
+      IMPR_TABLE(TABLE=TG_1[k])
+      
+      ct = ct+1
+      TEST_TABLE(TABLE=SIF_1[k],
+                 NOM_PARA='K1',
+                 VALE_CALC=VAL_CALC[ct], 
+                 VALE_REFE=K1REF,
+                 CRITERE='RELATIF',
+                 PRECISION=0.02, 
+                 REFERENCE='ANALYTIQUE')
+      ct = ct+1
+      TEST_TABLE(TABLE=SIF_2[k],
+                 NOM_PARA='K1',
+                 VALE_CALC=VAL_CALC[ct], 
+                 VALE_REFE=K1REF,
+                 CRITERE='RELATIF',
+                 PRECISION=0.02, 
+                 REFERENCE='ANALYTIQUE')
+      ct = ct+1
+      TEST_TABLE(TABLE=TG_1[k],
+                 NOM_PARA='G',
+                 VALE_CALC=VAL_CALC[ct],
+                 VALE_REFE=GREF,
+                 CRITERE='RELATIF',
+                 PRECISION=0.02, 
+                 REFERENCE='ANALYTIQUE')
+
+      if K2REF != 0. :
+         ct = ct+1
+         TEST_TABLE(TABLE=SIF_1[k],
+                    NOM_PARA='K2',
+                    VALE_CALC=VAL_CALC[ct], 
+                    VALE_REFE=K2REF,
+                    CRITERE='RELATIF',
+                    PRECISION=0.03, 
+                    REFERENCE='ANALYTIQUE')
+         ct = ct+1
+         TEST_TABLE(TABLE=SIF_2[k],
+                    NOM_PARA='K2',
+                    VALE_CALC=VAL_CALC[ct], 
+                    VALE_REFE=K2REF,
+                    CRITERE='RELATIF',
+                    PRECISION=0.03, 
+                    REFERENCE='ANALYTIQUE')
+      else :
+         ct = ct+1
+         TEST_TABLE(TABLE=SIF_1[k],
+                    NOM_PARA='K2',
+                    VALE_CALC=VAL_CALC[ct], 
+                    VALE_REFE=K2REF,
+                    CRITERE='ABSOLU',
+                    PRECISION=K1REF/200., 
+                    REFERENCE='ANALYTIQUE')
+         ct = ct+1
+         TEST_TABLE(TABLE=SIF_2[k],
+                    NOM_PARA='K2',
+                    VALE_CALC=VAL_CALC[ct], 
+                    VALE_REFE=K2REF,
+                    CRITERE='ABSOLU',
+                    PRECISION=K1REF/200., 
+                    REFERENCE='ANALYTIQUE')
+
+   # K1 SUR LE 1er FOND 
+   PK1[i]=POST_K1_K2_K3(FISSURE = FISS[i],
+                        NUME_FOND = 1,
+                        RESULTAT  = RESU[i],
+                       )
+
+   IMPR_TABLE(TABLE = PK1[i])
+
+   ct = ct+1
+   TEST_TABLE(TABLE=PK1[i],
+              NOM_PARA='K1',
+              VALE_CALC=VAL_CALC[ct], 
+              VALE_REFE=K1REF,
+              CRITERE='RELATIF',
+              PRECISION=0.02, 
+              REFERENCE='ANALYTIQUE')
+
+   if K2REF != 0. :
+      ct = ct+1
+      TEST_TABLE(TABLE=PK1[i],
+                 NOM_PARA='K2',
+                 VALE_CALC=VAL_CALC[ct], 
+                 VALE_REFE=K2REF,
+                 CRITERE='RELATIF',
+                 PRECISION=0.03, 
+                 REFERENCE='ANALYTIQUE')
+   else :
+      ct = ct+1
+      TEST_TABLE(TABLE=PK1[i],
+                 NOM_PARA='K2',
+                 VALE_CALC=VAL_CALC[ct], 
+                 VALE_REFE=K2REF,
+                 CRITERE='ABSOLU',
+                 PRECISION=K1REF/200., 
+                 REFERENCE='ANALYTIQUE')
+
+
+   # K1 SUR LE 2EME FOND
+   PK2[i]=POST_K1_K2_K3(FISSURE = FISS[i],
+                        NUME_FOND = 2,
+                        RESULTAT  = RESU[i],
+                       )
+
+   IMPR_TABLE(TABLE = PK2[i])
+   ct = ct+1
+   TEST_TABLE(TABLE=PK2[i],
+              NOM_PARA='K1',
+              VALE_CALC=VAL_CALC[ct], 
+              VALE_REFE=K1REF,
+              CRITERE='RELATIF',
+              PRECISION=0.02, 
+              REFERENCE='ANALYTIQUE');
+
+   if K2REF != 0. :
+      ct = ct+1
+      TEST_TABLE(TABLE=PK2[i],
+                NOM_PARA='K2',
+                VALE_CALC=VAL_CALC[ct], 
+                VALE_REFE=K2REF,
+                CRITERE='RELATIF',
+                PRECISION=0.03, 
+                REFERENCE='ANALYTIQUE')
+
+   else :
+      ct = ct+1
+      TEST_TABLE(TABLE=PK2[i],
+                NOM_PARA='K2',
+                VALE_CALC=VAL_CALC[ct], 
+                VALE_REFE=K2REF,
+                CRITERE='ABSOLU',
+                PRECISION=K1REF/200., 
+                REFERENCE='ANALYTIQUE')
+
+
+#------------------------------------------------------------------------
+# POST-TRAITEMENT : MAILLAGE FISSURE et DEPLACEMENTS POUR LE MAILLAGE FISSURE
+#------------------------------------------------------------------------
+
+i=0
+
+MA_XFEM=POST_MAIL_XFEM(MODELE=MODELK[i])
+
+MOD_VISU=AFFE_MODELE(MAILLAGE=MA_XFEM,
+                     AFFE=_F(TOUT='OUI',
+                             PHENOMENE='MECANIQUE',
+                             MODELISATION='D_PLAN'))
+
+RES_XFEM=POST_CHAM_XFEM(MODELE_VISU= MOD_VISU,
+                        RESULTAT= RESU[i])
+
+IMPR_RESU(FORMAT='MED',RESU=_F(RESULTAT=RES_XFEM))
+
+FIN()

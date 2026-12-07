@@ -1,0 +1,26 @@
+#!/bin/bash
+
+set_prefix() {
+    local this=`readlink -n -f "$1"`
+    prefix=`dirname "${this}"`
+}
+
+set_prefix "$0"
+image=${prefix}/image
+
+cat << EOF > run_script
+cd /tmp
+. /data/data/com.diamon.aster/files/usr/share/aster/profile.sh
+/data/data/com.diamon.aster/files/usr/bin/aster ${@}
+EOF
+chmod 755 run_script
+
+echo "Commands executed inside the container by 'run_script':"
+echo ". /data/data/com.diamon.aster/files/usr/share/aster/profile.sh"
+echo "/data/data/com.diamon.aster/files/usr/bin/aster ${@}"
+echo
+
+set -x
+singularity exec \
+     --bind $(pwd):/tmp ${image} \
+    /tmp/run_script

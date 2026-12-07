@@ -1,0 +1,108 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET'), DEBUG=_F(SDVERI='OUI'))
+
+# ----------------------------------------------------------------------------
+# On lit une table connue sur le fichier 38
+# On l'ecrit sur le fichier 39
+# On la relit sur le fichier 39 et on verifie qu'elle a encore le meme contenu
+# ----------------------------------------------------------------------------
+#
+T1=LIRE_TABLE(     UNITE=38, FORMAT='ASTER',  NUME_TABLE=2,
+                   SEPARATEUR='%', TITRE='titre 1',)
+
+IMPR_TABLE (TABLE = T1,   FORMAT='ASTER', UNITE=39)
+
+T2=LIRE_TABLE(     UNITE=39, FORMAT='ASTER',  NUME_TABLE=1,
+                   SEPARATEUR=' ', TITRE='titre 2',)
+
+IMPR_TABLE(TABLE=T2,
+           TRI=_F(NOM_PARA=('NOEUD'),ORDRE='DECROISSANT'),)
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=1.E-10,
+           VALE_CALC=21.0,
+           VALE_REFE=21.0,
+           NOM_PARA='VALEUR',
+           TABLE=T2,
+           FILTRE=_F(NOM_PARA='NOEUD',
+                     VALE_K='N2',),
+           )
+
+# PARTIE POUR VALIDATION IMPR_TABLE
+fr1 = DEFI_FONCTION(NOM_PARA='INST',
+                    NOM_RESU='QTE',
+                    VALE=(0., 9.,
+                          1., 4.,
+                          5., 6.,),)
+
+fc1 = DEFI_FONCTION(NOM_PARA='INST',
+                    NOM_RESU='QTEC',
+                    VALE_C=(0., 1., 2.,
+                            1., 3., 4.,
+                            5., 2., 2.,),)
+
+tabf = CREA_TABLE(
+        LISTE=(
+            _F(PARA='NUME_ORDRE', LISTE_I=1),
+            _F(PARA='FONCTION',   LISTE_K=fr1.getName()),
+            _F(PARA='FONCTION_C', LISTE_K=fc1.getName()),
+        ),
+        TYPE_TABLE='TABLE_FONCTION',
+)
+
+IMPR_TABLE(TABLE=tabf,
+           IMPR_FONCTION='OUI')
+
+# PARTIE POUR VALIDATION EXTR_TABLE
+# type ENTIER
+ival = EXTR_TABLE(
+        TYPE_RESU='ENTIER',
+        TABLE=tabf,
+        NOM_PARA='NUME_ORDRE',)
+
+ttesti = CREA_TABLE(LISTE=_F(PARA='CHECK',
+                             LISTE_I=ival,),)
+
+TEST_TABLE(TABLE=ttesti,
+           NOM_PARA='CHECK',
+           REFERENCE='ANALYTIQUE',
+           VALE_REFE_I=1,
+           VALE_CALC_I=1,)
+
+# type REEL
+rval = EXTR_TABLE(
+        TYPE_RESU='REEL',
+        TABLE=T2,
+        NOM_PARA='VALEUR',
+        FILTRE=_F(NOM_PARA='NOEUD',
+                  VALE_K='N2',),)
+
+ttestr = CREA_TABLE(LISTE=_F(PARA='CHECK',
+                             LISTE_R=rval,),)
+
+TEST_TABLE(TABLE=ttestr,
+           NOM_PARA='CHECK',
+           REFERENCE='ANALYTIQUE',
+           VALE_REFE=21.0,
+           VALE_CALC=21.0,)
+
+
+FIN()

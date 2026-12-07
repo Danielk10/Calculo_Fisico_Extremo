@@ -1,0 +1,211 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+DEBUT(CODE=_F(
+              NIV_PUB_WEB='INTERNET',
+              ),
+      DEBUG=_F(SDVERI='OUI'),
+      IGNORE_ALARM='MODELE1_63')
+
+# MODELISATION B : X-FEM 2D-AXI, MAILLAGE LINEAIRE
+
+# parametres utiles
+#------------------
+
+# angle de la lentile
+alpha = pi / 4.0
+
+# valeur nominale de la force imposee
+sig = 1000000.
+
+# rayon de la fissure
+R = 2.
+
+# rayon circulaire de la lentille
+a = R * sin(alpha)
+
+# taille des mailles initiales
+h0 = 1.
+
+# taille cible des mailles apres raffinement 
+# on prend des mailles 2 fois plus petites que celles
+# de la modelisation A (car ici mailles lineaires)
+hc = 0.01/2
+
+# nombre de raffinements
+# attention, en python log = ln (logarithme neperien)
+n = (log(h0)-log(hc))/log(2)
+nb_raff = int(n)+1
+h = h0/(2.**nb_raff)
+
+# rayon du disque de raffinement
+r_raff = 5*h
+
+# couronnes d'integration 
+Rsup = 5*h
+Rinf = 2*h
+
+# definition des formules utiles pour le calcul des level sets
+Rp = R * tan(alpha)
+Yh = R - R/cos(alpha)
+LN = FORMULE(VALE='sqrt(X**2+(Y-R)**2)-R',
+             R=R,
+             NOM_PARA=['X', 'Y'],)
+LT = FORMULE(VALE='sqrt(X**2+(Y-Yh)**2)-Rp',
+             Yh=Yh,
+             Rp=Rp,
+             NOM_PARA=['X', 'Y'],)
+
+# initialisation
+nb_iter = nb_raff+1
+MA    = [None]*(nb_iter+1)
+MO    = [None]*nb_iter
+CHERR = [None]*nb_iter
+FISS  = [None]*nb_iter 
+
+i_raff=0   
+
+MA[i_raff]=LIRE_MAILLAGE(FORMAT='MED')
+
+# boucle de raffinements
+for i_raff in range(nb_iter) :
+
+   MO[i_raff]=AFFE_MODELE(MAILLAGE=MA[i_raff],
+                          AFFE=_F(TOUT='OUI',
+                                  PHENOMENE='MECANIQUE',
+                                  MODELISATION='AXIS'))
+
+   FISS[i_raff]=DEFI_FISS_XFEM(MAILLAGE=MA[i_raff],
+                               DEFI_FISS=_F(FONC_LT=LT,
+                                            FONC_LN=LN,))
+      
+   # evaluation de l'erreur       
+   CHERR[i_raff]=RAFF_XFEM(FISSURE=FISS[i_raff],
+                           TYPE='ZONE',
+                           RAYON=r_raff)
+   
+   # definition du type du maillage n+1
+   MA[i_raff+1]=CO('MA_%d' % (i_raff+1))
+      
+   MACR_ADAP_MAIL(ADAPTATION         = 'RAFFINEMENT',
+                  CHAM_GD            = CHERR[i_raff],
+                  CRIT_RAFF_ABS      = 0.5,
+                  DIAM_MIN           = hc,
+                  MAILLAGE_N         = MA[i_raff],
+                  MAILLAGE_NP1       = MA[i_raff+1])
+                     
+assert(nb_iter == i_raff+1)
+
+# impression du dernier maillage
+IMPR_RESU(FORMAT='MED',UNITE=80,RESU=_F(MAILLAGE=MA[nb_iter]))
+
+MA[nb_iter]=MODI_MAILLAGE(reuse =MA[nb_iter],
+                          MAILLAGE=MA[nb_iter],
+                          ORIE_PEAU=_F(GROUP_MA_PEAU=('SUP','INF','EXT','AXI')))
+
+MODE=AFFE_MODELE(MAILLAGE=MA[nb_iter],
+                 AFFE=_F(TOUT='OUI',
+                         PHENOMENE='MECANIQUE',
+                         MODELISATION='AXIS',),);
+
+FISSX=DEFI_FISS_XFEM(MAILLAGE=MA[nb_iter],
+                     DEFI_FISS=_F(FONC_LT=LT,
+                                  FONC_LN=LN,),
+                     RAYON_ENRI=R/4.,)
+
+MODX=MODI_MODELE_XFEM(MODELE_IN=MODE,
+                      FISSURE=FISSX,
+                      DECOUPE_FACETTE='SOUS_ELEMENTS')
+
+ACIER=DEFI_MATERIAU(ELAS=_F(E=210000e6,
+                            NU=0.22))
+
+MATE=AFFE_MATERIAU(MAILLAGE=MA[nb_iter],
+                   AFFE=_F(TOUT='OUI',
+                           MATER=ACIER))
+
+CHAR=AFFE_CHAR_MECA(MODELE=MODX,
+                    DDL_IMPO=(_F(GROUP_MA='AXI',DX=0,),
+                              _F(GROUP_NO='D'  ,DY=0,),),
+                    PRES_REP=_F(GROUP_MA=('SUP','INF','EXT'),PRES=-sig))
+
+RESU=MECA_STATIQUE(MODELE=MODX,
+                   CHAM_MATER=MATE,
+                   EXCIT=_F(CHARGE=CHAR))
+
+# visualisation
+MA_VISU=POST_MAIL_XFEM(MODELE=MODX)
+
+MO_VISU=AFFE_MODELE(MAILLAGE=MA_VISU,
+                    AFFE=_F(TOUT='OUI',
+                            PHENOMENE='MECANIQUE',
+                            MODELISATION='AXIS'))
+
+RE_VISU=POST_CHAM_XFEM(MODELE_VISU=MO_VISU,
+                       RESULTAT=RESU)
+
+IMPR_RESU(FORMAT='MED',UNITE=80,RESU=_F(RESULTAT=RE_VISU))
+IMPR_RESU(FORMAT='GMSH',UNITE=37,RESU=(_F(RESULTAT=RESU,)),);
+
+CGX=CALC_G_XFEM(THETA=_F(FISSURE=FISSX,
+                    R_INF=Rinf,
+                    R_SUP=Rsup,),
+          RESULTAT=RESU,
+          OPTION='CALC_K_G')
+
+IMPR_TABLE(TABLE=CGX)
+
+PK=POST_K1_K2_K3(FISSURE=FISSX,
+                 RESULTAT=RESU,
+                 ABSC_CURV_MAXI=Rsup)
+
+IMPR_TABLE(TABLE=PK)
+
+K1ref = 0.877*(2/pi)*sig*sqrt(pi*a)
+K2ref = 0.235*(2/pi)*sig*sqrt(pi*a)
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=0.02,
+           VALE_CALC=1180797.18412,
+           VALE_REFE=1.176825720257336E6,
+           NOM_PARA='K1',
+           TABLE=CGX,)
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=0.070000000000000007,
+           VALE_CALC=304019.722966,
+           VALE_REFE=3.1534098547374451E5,
+           NOM_PARA='K2',
+           TABLE=CGX,)
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=0.059999999999999998,
+           VALE_CALC=1187829.61187,
+           VALE_REFE=1.176825720257336E6,
+           NOM_PARA='K1',
+           TABLE=PK,)
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=0.080000000000000002,
+           VALE_CALC=308990.2752817604,
+           VALE_REFE=3.1534098547374451E5,
+           NOM_PARA='K2',
+           TABLE=PK,)
+
+FIN()

@@ -1,0 +1,766 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET',),DEBUG=_F(SDVERI='OUI'));
+
+
+import numpy as NP
+
+E=173000.
+
+NU = 0.3
+
+MU = E/(2*(1.+NU))
+
+
+TAU_F  = 20.
+RHO_0  = 1.E6    # en mm**-2
+RHOREF = 1.E6    # en mm**-2
+# N      = 200.
+N      = 50.
+GAMMA0 = 1.E-3
+ALPHA  = 0.35
+BETA   = 2.54E-7     # 2.54 Angstrom
+A      = 0.13
+B      = 0.005
+Y      = 2.5E-7  # 2.5 Angstrom
+
+RHO_0 = RHO_0*BETA*BETA
+
+MAIL = LIRE_MAILLAGE(FORMAT="ASTER",);
+
+MAIL = DEFI_GROUP(reuse = MAIL,
+                  MAILLAGE = MAIL,
+                  CREA_GROUP_MA=(_F(NOM='VOL' , TOUT='OUI', TYPE_MAILLE='3D',),
+                                 ),
+                                )
+
+MAIL = MODI_MAILLAGE(reuse = MAIL,
+                     MAILLAGE = MAIL,
+                     ORIE_PEAU=_F(GROUP_MA_PEAU=('Z0','Z1',),),
+                     );
+
+TROISD = AFFE_MODELE(MAILLAGE = MAIL,
+                     AFFE=(_F(TOUT='OUI',
+                              PHENOMENE='MECANIQUE',
+                            #  MODELISATION='3D_SI',
+                              MODELISATION='3D',
+                              ),
+                           _F(GROUP_MA=('PX1',),
+                              PHENOMENE='MECANIQUE',
+                              MODELISATION='DIS_T',),
+                           ),
+                   );
+
+ACIERDD = DEFI_MATERIAU(ELAS=_F(E=E,
+                                NU=NU,
+                                ALPHA=0.),
+                        MONO_DD_CFC=_F(TAU_F  = TAU_F,  # MPa
+                                       Y      = Y      ,  # 2.5 Angstrom
+                                       N      = N,
+                                       GAMMA0 = GAMMA0,
+                                       A      = A,
+                                       B      = B,
+                                       RHO_REF= RHOREF,    # en mm**-2
+                                       ALPHA=ALPHA,
+                                       BETA=BETA,          # 2.54 Angstrom
+                                       H1      = 0.124,
+                                       H2      = 0.625,
+                                       H3      = 0.137,
+                                       H4      = 0.122,
+                                       H5      = 0.07,
+                                      ),
+                       );
+
+MAT=AFFE_MATERIAU(MAILLAGE=MAIL,
+                  AFFE=_F(TOUT='OUI',
+                          MATER=ACIERDD,),);
+
+# DD_CFC
+COMPORDD=DEFI_COMPOR(MONOCRISTAL=(_F(MATER=ACIERDD,
+                                     ELAS='ELAS',
+                                     ECOULEMENT='MONO_DD_CFC',
+                                     FAMI_SYST_GLIS='OCTAEDRIQUE',
+                                    ),
+                                 ),
+                     );
+
+TRAC=AFFE_CHAR_MECA(MODELE=TROISD,
+                    DDL_IMPO=(
+                              _F(GROUP_NO='ORIG', DX=0.0,DY=0.,DZ=0.),
+                              _F(GROUP_MA='Z0', DZ=0.0,),
+                              _F(GROUP_MA='Z1', DZ=1.0, ),
+                              ),
+                    INFO=1,
+                   );
+COEF=DEFI_FONCTION(NOM_PARA='INST',
+                   VALE=(0.0,0.0,1.0,1.0,),
+                   PROL_DROITE='LINEAIRE',
+                   PROL_GAUCHE='LINEAIRE',
+                   );
+
+t1=0.0005
+t2=0.002
+tmax=0.2
+
+
+LINSTDDE=DEFI_LIST_REEL(DEBUT=0.0,
+                       INTERVALLE=(
+                                   _F(JUSQU_A=t1,
+                                      NOMBRE=50,),
+                                  ),
+                      );
+
+LIS2DDE=DEFI_LIST_INST(INFO=1,METHODE='MANUEL',
+                        DEFI_LIST=_F(LIST_INST=LINSTDDE,),
+                        ECHEC=_F(SUBD_NIVEAU=10,
+                                 SUBD_PAS=10,
+                                 ),
+                        );
+
+LINSTDD=DEFI_LIST_REEL(DEBUT=0.0,
+                       INTERVALLE=(
+                                   _F(JUSQU_A=t1,
+                                      NOMBRE=5,),
+                                   _F(JUSQU_A=t2,
+                                      NOMBRE=5,),
+                                   _F(JUSQU_A=tmax,
+                                      NOMBRE=90,),
+                                  ),
+                      );
+
+
+LIS2DD=DEFI_LIST_INST(INFO=1,METHODE='MANUEL',
+                        DEFI_LIST=_F(LIST_INST=LINSTDD,),
+                        ECHEC=_F(SUBD_NIVEAU=10,
+                                 SUBD_PAS=10,
+                                 ),
+                        );
+
+# densites de dislocation initiales (cf zzzz130a)
+nb_syst = 12
+
+nvarsup=0
+
+mode='gdef'
+
+if mode=='hpp'  : nvarsup=0
+if mode=='gdef' : nvarsup=9+9
+if mode=='rota' : nvarsup=16
+
+liste_var = tuple(['V' + str(i) for i in range(1, 6 + 3*nb_syst +  12+nvarsup + 3 + 1)])
+liste_vale = 6*[0.0] + nb_syst*[RHO_0, 0.0, 0.0] + (12+nvarsup + 3) *[0.0]
+
+VAIN11= CREA_CHAMP(OPERATION = 'AFFE', TYPE_CHAM = 'ELGA_VARI_R', MODELE = TROISD,
+                   AFFE=(_F(GROUP_MA = 'VOL', NOM_CMP = liste_var, VALE = liste_vale, ),
+                         _F(GROUP_MA = 'PX1', NOM_CMP = 'V1', VALE = 0, ),
+                        ),
+                   );
+
+NORME = FORMULE(VALE='sqrt(DX*DX+DY*DY+DZ*DZ)',
+                NOM_PARA=['DX', 'DY', 'DZ'],)
+
+# Calcul des angles d'Euler correspondant a une orientation cristallographique donnee
+
+h=-1
+k=2
+l=5
+
+phi1=0
+phi =NP.arccos(l / NP.sqrt( h*h + k*k + l*l) ) * 180. / NP.pi
+phi2=NP.arctan2( h / NP.sqrt( h*h + k*k ) , k / NP.sqrt( h*h + k*k ) )* 180. / NP.pi
+
+pena = 1.E4
+
+ORIEN=AFFE_CARA_ELEM(MODELE=TROISD,
+                     MASSIF=_F(GROUP_MA='VOL',ANGL_EULER=(phi1, phi, phi2),),
+                     DISCRET=_F(GROUP_MA=('PX1',),
+                                CARA='K_T_D_N',
+                                VALE=(0.,pena,0.,),),
+                     );
+
+
+# premiere resolution : explicite. tes de SIMO_MIEHE + MONOCRISTAL + RUNGE_KUTTA
+
+SOLEXPL=STAT_NON_LINE(MODELE = TROISD,
+                    SOLVEUR=_F(METHODE='MULT_FRONT',RENUM='MD'),
+                    CHAM_MATER = MAT,
+                    CARA_ELEM = ORIEN,
+                    ETAT_INIT = _F(VARI=VAIN11,),
+                    EXCIT=(_F(CHARGE=TRAC,
+                              FONC_MULT=COEF,
+                              ),
+                          ),
+                    COMPORTEMENT=(
+                               _F(
+                                  RELATION='MONOCRISTAL',COMPOR=COMPORDD,
+                                  DEFORMATION='SIMO_MIEHE',
+                                  ALGO_INTE='RUNGE_KUTTA',
+                                  TOUT='OUI',),
+                               _F(RELATION='ELAS',
+                                  GROUP_MA=('PX1'),),
+                              ),
+                     INCREMENT=(_F(LIST_INST=LIS2DDE, INST_FIN=t1),),
+
+                     NEWTON=(_F(REAC_ITER=0,REAC_INCR=0,PREDICTION='EXTRAPOLE'),),
+                     CONVERGENCE=_F(ITER_GLOB_MAXI=20),
+                     ARCHIVAGE=_F(LIST_INST=LINSTDD),
+
+                     SUIVI_DDL=( _F(NOM_CMP    ='V7',
+                                   NOM_CHAM   ='VARI_ELGA',
+                                   GROUP_MA   ='VOL',
+                                   EVAL_ELGA  ='MAX',
+                                   EVAL_CHAM  ='MAX',),
+                               _F(NOM_CMP    ='V31',
+                                  NOM_CHAM   ='VARI_ELGA',
+                                  GROUP_MA   ='VOL',
+                                  EVAL_ELGA  ='MAX',
+                                  EVAL_CHAM  ='MAX',),
+                               _F(NOM_CMP    ='V40',
+                                  NOM_CHAM   ='VARI_ELGA',
+                                  GROUP_MA   ='VOL',
+                                  EVAL_ELGA  ='MAX',
+                                  EVAL_CHAM  ='MAX',),
+                               _F(NOM_CMP    ='SIZZ',
+                                  NOM_CHAM   ='SIEF_ELGA',
+                                  GROUP_MA   ='VOL',
+                                  EVAL_ELGA  ='MAX',
+                                  EVAL_CHAM  ='MAX',),
+                                 ),
+                    );
+
+# deuxieme resolution : implicite. test de SIMO_MIEHE + MONOCRISTAL + NEWTON
+# pas de reprise car les variables internes ne correspondent pas tout a fait :
+# FE puis FP pour l'implicite, FP puis FE pour l'explicite.
+
+SOLIMPN=STAT_NON_LINE(MODELE = TROISD,
+                    SOLVEUR=_F(METHODE='MULT_FRONT',RENUM='MDA'),
+                    ETAT_INIT = _F(VARI=VAIN11,),
+                    CHAM_MATER = MAT,
+                    CARA_ELEM = ORIEN,
+                    EXCIT=(_F(CHARGE=TRAC,
+                              FONC_MULT=COEF,
+                              ),
+                          ),
+                    COMPORTEMENT=(
+                               _F(
+                                  RELATION='MONOCRISTAL',COMPOR=COMPORDD,
+                                  DEFORMATION='SIMO_MIEHE',
+                                  ITER_INTE_MAXI=100,
+                                  TOUT='OUI',),
+                               _F(RELATION='ELAS',
+                                  GROUP_MA=('PX1'),),
+                              ),
+                     INCREMENT=(_F(LIST_INST=LIS2DD, INST_FIN=t2),),
+
+                     NEWTON=(_F(REAC_ITER=1,PREDICTION='EXTRAPOLE'),),
+                     CONVERGENCE=_F(ITER_GLOB_MAXI=20),
+                     ARCHIVAGE=_F(LIST_INST=LINSTDD),
+
+                     SUIVI_DDL=( _F(NOM_CMP    ='V7',
+                                   NOM_CHAM   ='VARI_ELGA',
+                                   GROUP_MA   ='VOL',
+                                   EVAL_ELGA  ='MAX',
+                                   EVAL_CHAM  ='MAX',),
+                               _F(NOM_CMP    ='V31',
+                                  NOM_CHAM   ='VARI_ELGA',
+                                  GROUP_MA   ='VOL',
+                                  EVAL_ELGA  ='MAX',
+                                  EVAL_CHAM  ='MAX',),
+                               _F(NOM_CMP    ='V40',
+                                  NOM_CHAM   ='VARI_ELGA',
+                                  GROUP_MA   ='VOL',
+                                  EVAL_ELGA  ='MAX',
+                                  EVAL_CHAM  ='MAX',),
+                               _F(NOM_CMP    ='SIZZ',
+                                  NOM_CHAM   ='SIEF_ELGA',
+                                  GROUP_MA   ='VOL',
+                                  EVAL_ELGA  ='MAX',
+                                  EVAL_CHAM  ='MAX',),
+                                 ),
+                    );
+
+# troisieme resolution : implicite. test de SIMO_MIEHE + MONOCRISTAL + NEWTON_PERT
+
+
+SOLNL=STAT_NON_LINE(
+                   # ETAT_INIT=_F(EVOL_NOLI=SOLNL),reuse=SOLNL,
+                    SOLVEUR=_F(METHODE='MULT_FRONT',RENUM='METIS'),
+                    ETAT_INIT = _F(VARI=VAIN11,),
+                    MODELE = TROISD,
+                    CHAM_MATER = MAT,
+                    CARA_ELEM = ORIEN,
+                    EXCIT=(_F(CHARGE=TRAC,
+                              FONC_MULT=COEF,),),
+                    COMPORTEMENT=(_F(
+                                  RELATION='MONOCRISTAL',
+                                  COMPOR=COMPORDD,
+                                  DEFORMATION='SIMO_MIEHE',
+                                  ITER_INTE_MAXI=100,
+                                  ALGO_INTE='NEWTON_PERT',),
+                               _F(RELATION='ELAS',
+                                  GROUP_MA=('PX1'),),
+                              ),
+                     INCREMENT=(_F(LIST_INST=LIS2DD, INST_FIN=tmax),),
+
+                     NEWTON=(_F(REAC_ITER=1,PREDICTION='EXTRAPOLE'),),
+
+                     ARCHIVAGE=_F(LIST_INST=LINSTDD),
+
+                     SUIVI_DDL=( _F(NOM_CMP    ='V7',
+                                   NOM_CHAM   ='VARI_ELGA',
+                                   GROUP_MA   ='VOL',
+                                   EVAL_ELGA  ='MAX',
+                                   EVAL_CHAM  ='MAX',),
+                               _F(NOM_CMP    ='V31',
+                                  NOM_CHAM   ='VARI_ELGA',
+                                  GROUP_MA   ='VOL',
+                                  EVAL_ELGA  ='MAX',
+                                  EVAL_CHAM  ='MAX',),
+                               _F(NOM_CMP    ='V40',
+                                  NOM_CHAM   ='VARI_ELGA',
+                                  GROUP_MA   ='VOL',
+                                  EVAL_ELGA  ='MAX',
+                                  EVAL_CHAM  ='MAX',),
+                               _F(NOM_CMP    ='SIZZ',
+                                  NOM_CHAM   ='SIEF_ELGA',
+                                  GROUP_MA   ='VOL',
+                                  EVAL_ELGA  ='MAX',
+                                  EVAL_CHAM  ='MAX',),
+                                 ),
+                    );
+
+
+SOLNL=CALC_CHAMP(reuse=SOLNL,RESULTAT=SOLNL,DEFORMATION=('EPSG_ELGA'))
+
+
+
+nbnum=100
+pas=20
+ORD_MED = DEFI_LIST_ENTI(VALE = list(range(pas,nbnum+pas,pas)),);
+
+IMPR_RESU(FORMAT='MED',RESU=_F(RESULTAT=SOLNL,LIST_ORDRE=ORD_MED,),);
+
+#IMPR_RESU(FORMAT="RESULTAT",RESU=_F(RESULTAT=SOLNL))
+
+numpg=5
+
+epsDIR=RECU_FONCTION(RESULTAT=SOLNL,
+                   NOM_CHAM='EPSG_ELGA',
+                   NOM_CMP='EPZZ',
+                   MAILLE='CUBE',
+                   POINT=numpg,
+                   INTERPOL='LIN');
+
+sigDIR=RECU_FONCTION(RESULTAT=SOLNL,
+                   NOM_CHAM='SIEF_ELGA',
+                   NOM_CMP='SIZZ',
+                   MAILLE='CUBE',
+                   POINT=numpg,
+                   INTERPOL='LIN');
+
+nom_cas='traction_cube-1_2_5'
+
+DEFI_FICHIER(UNITE = 28,
+             FICHIER = 'REPE_OUT/epdir_'+ nom_cas + '.dat');
+
+IMPR_FONCTION(
+            FORMAT='XMGRACE',
+            PILOTE='',
+            COURBE=(_F(FONCTION=epsDIR,
+                       COULEUR= 0,
+                       LEGENDE= 'Edir',),),
+            UNITE=28,
+            TITRE='Edir = f(INST)');
+
+DEFI_FICHIER(UNITE = 28,
+             ACTION = 'LIBERER');
+
+
+DEFI_FICHIER(UNITE = 28,
+                FICHIER = 'REPE_OUT/sigdir_'+ nom_cas + '.dat');
+
+IMPR_FONCTION(
+            FORMAT='XMGRACE',
+            PILOTE='',
+            COURBE=(_F(FONC_X=epsDIR,
+                        FONC_Y=sigDIR,
+                        COULEUR= 0,
+                        LEGENDE= 'SIGdir',),),
+            UNITE=28,
+            TITRE='SIGdir = f(Edir)');
+
+DEFI_FICHIER(UNITE = 28,
+             ACTION = 'LIBERER');
+
+
+
+gamma=[None]*13
+rho=[None]*13
+
+system=['', 'B4', 'B2', 'B5', 'D4', 'D1', 'D6', 'A2', 'A6', 'A3', 'C5', 'C3', 'C1']
+
+DEFI_FICHIER(UNITE = 30,
+             FICHIER = 'REPE_OUT/rho_eps_'+  nom_cas + '.dat');
+
+DEFI_FICHIER(UNITE = 31,
+             FICHIER = 'REPE_OUT/gamma_eps_'+ nom_cas + '.dat');
+
+for i in range(1,13):
+
+
+    gamma[i]=RECU_FONCTION(RESULTAT=SOLNL,
+                   NOM_CHAM='VARI_ELGA',
+                   MAILLE='CUBE',
+                   POINT=numpg,
+                   NOM_CMP='V'+str(8+3*(i-1)),
+                           INTERPOL='LIN');
+
+    rho[i]=RECU_FONCTION(RESULTAT=SOLNL,
+                   NOM_CHAM='VARI_ELGA',
+                   MAILLE='CUBE',
+                   POINT=numpg,
+                   NOM_CMP='V'+str(7+3*(i-1)),
+                   INTERPOL='LIN');
+
+    IMPR_FONCTION(
+            FORMAT='XMGRACE',
+            PILOTE='',
+            LEGENDE_X='\\f{Symbol}e\\f{}\sll',
+            LEGENDE_Y='\\f{Symbol}r',
+            COURBE=(
+                    _F(FONC_X=epsDIR,
+                       FONC_Y=rho[i],
+                       COULEUR = i,
+                       MARQUEUR = i,
+                       FREQ_MARQUEUR = 10,
+                       LEGENDE= str(system[i]),),),
+            UNITE=30,);
+
+    IMPR_FONCTION(
+            FORMAT='XMGRACE',
+            PILOTE='',
+            LEGENDE_X='\\f{Symbol}e\\f{}\sll',
+            LEGENDE_Y='\\f{Symbol}g',
+            COURBE=(
+                    _F(FONC_X=epsDIR,
+                       FONC_Y=gamma[i],
+                       COULEUR= i,
+                       MARQUEUR = i,
+                       FREQ_MARQUEUR = 10,
+                       LEGENDE= str(system[i]),),),
+            UNITE=31,);
+
+DEFI_FICHIER(UNITE = 30,
+             ACTION = 'LIBERER');
+
+DEFI_FICHIER(UNITE = 31,
+             ACTION = 'LIBERER');
+
+# Comparaison avec la modelisation C : HPP
+
+# instant ou les deformations sont petites : modelisation A, B , C comparables
+
+tdep=0.02
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=0.02024023269020,
+                        VALE_REFE=0.0202331,
+                        VALE_PARA=0.02,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=1.E-3,
+                        NOM_PARA='INST',
+                        FONCTION=epsDIR,),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=115.2292856735,
+                        VALE_REFE=114.125,
+                        VALE_PARA=0.02,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=0.011,
+                        NOM_PARA='INST',
+                        FONCTION=sigDIR,),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=9.797004669567E-07,
+                        VALE_REFE=9.8085199999999995E-07,
+                        VALE_PARA=0.02,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=5.0E-3,
+                        NOM_PARA='INST',
+                        FONCTION=rho[1],),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=0.03864011492080,
+                        VALE_REFE=0.0385454,
+                        VALE_PARA=0.02,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=5.0E-3,
+                        NOM_PARA='INST',
+                        FONCTION=gamma[1],),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=9.334290953850E-08,
+                        VALE_REFE=1.07407E-07,
+                        VALE_PARA=0.02,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=0.14,
+                        NOM_PARA='INST',
+                        FONCTION=rho[9],),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=7.102478026514E-04,
+                        VALE_REFE=1.04944E-3,
+                        VALE_PARA=0.02,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=0.33,
+                        NOM_PARA='INST',
+                        FONCTION=gamma[9],),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=9.334290953850E-08,
+                        VALE_REFE=9.334E-08,
+                        VALE_PARA=0.02,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=1.E-2,
+                        NOM_PARA='INST',
+                        FONCTION=rho[9],
+                        ),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=7.102478026514E-04,
+                        VALE_REFE=7.101E-4,
+                        VALE_PARA=0.02,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=1.E-2,
+                        NOM_PARA='INST',
+                        FONCTION=gamma[9],
+                        ),
+              )
+
+# Comparaison avec la modelisation B : ROTA_RESEAU
+# instant ou les deformations sont grandes
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=0.22364646536609,
+                        VALE_REFE=0.22364999999999999,
+                        VALE_PARA=0.2,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=1.E-3,
+                        NOM_PARA='INST',
+                        FONCTION=epsDIR,),
+              )
+
+# ecart du aux differences de formulation
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=293.3106488512,
+                        VALE_REFE=320.15300000000002,
+                        VALE_PARA=0.2,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=0.09,
+                        NOM_PARA='INST',
+                        FONCTION=sigDIR,),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=1.426899803911E-05,
+                        VALE_REFE=1.7310230000000001E-05,
+                        VALE_PARA=0.2,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=0.18,
+                        NOM_PARA='INST',
+                        FONCTION=rho[1],),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=0.29717808877422,
+                        VALE_REFE=0.31346,
+                        VALE_PARA=0.2,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=0.6,
+                        NOM_PARA='INST',
+                        FONCTION=gamma[1],),
+              )
+
+# ce systeme n'evolue plus
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=7.868719914876E-07,
+                        VALE_REFE=8.37E-07,
+                        VALE_PARA=0.2,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=0.06,
+                        NOM_PARA='INST',
+                        FONCTION=rho[9],),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=9.783649775568E-03,
+                        VALE_REFE=0.01041,
+                        VALE_PARA=0.2,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=0.07,
+                        NOM_PARA='INST',
+                        FONCTION=gamma[9],),
+              )
+
+# systeme 12 active seulement en GDEF ou ROTA_RESEAU
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=1.309624971762E-05,
+                        VALE_REFE=1.719314E-05,
+                        VALE_PARA=0.2,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=0.25,
+                        NOM_PARA='INST',
+                        FONCTION=rho[12],),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=0.08852079553306,
+                        VALE_REFE=0.11118,
+                        VALE_PARA=0.2,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=0.21,
+                        NOM_PARA='INST',
+                        FONCTION=gamma[12],),
+              )
+
+# non regression
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=293.3106488512,
+                        VALE_PARA=0.2,
+                        NOM_PARA='INST',
+                        FONCTION=sigDIR,
+                        ),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=1.426899803911E-05,
+                        VALE_PARA=0.2,
+                        NOM_PARA='INST',
+                        FONCTION=rho[1],
+                        ),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=0.29717808877422,
+                        VALE_PARA=0.2,
+                        NOM_PARA='INST',
+                        FONCTION=gamma[1],
+                        ),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=7.868719914876E-07,
+                        VALE_PARA=0.2,
+                        NOM_PARA='INST',
+                        FONCTION=rho[9],
+                        ),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=9.783649775568E-03,
+                        VALE_REFE=9.811E-3,
+                        VALE_PARA=0.2,
+                        REFERENCE='NON_DEFINI',
+                        PRECISION=1.E-2,
+                        NOM_PARA='INST',
+                        FONCTION=gamma[9],
+                        ),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=1.309624971762E-05,
+                        VALE_PARA=0.2,
+                        NOM_PARA='INST',
+                        FONCTION=rho[12],
+                        ),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=0.08852079553306,
+                        VALE_PARA=0.2,
+                        NOM_PARA='INST',
+                        FONCTION=gamma[12],
+                        ),
+              )
+
+SOLEXPL=CALC_CHAMP(reuse=SOLEXPL,RESULTAT=SOLEXPL,DEFORMATION=('EPSG_ELGA'))
+
+
+SOLIMPN=CALC_CHAMP(reuse=SOLIMPN,RESULTAT=SOLIMPN,DEFORMATION=('EPSG_ELGA'))
+
+
+
+
+# test des resultats explicite et newton
+tdep=t1
+
+sigDIRE=RECU_FONCTION(RESULTAT=SOLEXPL,
+                   NOM_CHAM='SIEF_ELGA',
+                   NOM_CMP='SIZZ',
+                   MAILLE='CUBE',
+                   POINT=numpg,
+                   INTERPOL='LIN');
+
+epsDIRE=RECU_FONCTION(RESULTAT=SOLEXPL,
+                   NOM_CHAM='EPSG_ELGA',
+                   NOM_CMP='EPZZ',
+                   MAILLE='CUBE',
+                   POINT=numpg,
+                   INTERPOL='LIN');
+
+sigDIRN=RECU_FONCTION(RESULTAT=SOLIMPN,
+                   NOM_CHAM='SIEF_ELGA',
+                   NOM_CMP='SIZZ',
+                   MAILLE='CUBE',
+                   POINT=numpg,
+                   INTERPOL='LIN');
+
+epsDIRN=RECU_FONCTION(RESULTAT=SOLIMPN,
+                   NOM_CHAM='EPSG_ELGA',
+                   NOM_CMP='EPZZ',
+                   MAILLE='CUBE',
+                   POINT=numpg,
+                   INTERPOL='LIN');
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=5.001250000000E-04,
+                        VALE_REFE=5.0012500000000003E-4,
+                        VALE_PARA=5.0E-4,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=1.E-3,
+                        NOM_PARA='INST',
+                        FONCTION=epsDIRE,),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=86.59087741594,
+                        VALE_REFE=86.551696000000007,
+                        VALE_PARA=5.0000000000000001E-4,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=0.011,
+                        NOM_PARA='INST',
+                        FONCTION=sigDIRE,),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=5.001250000042E-04,
+                        VALE_REFE=5.0012500000000003E-4,
+                        VALE_PARA=5.0E-4,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=1.E-3,
+                        NOM_PARA='INST',
+                        FONCTION=epsDIRN,),
+              )
+
+TEST_FONCTION(VALEUR=_F(VALE_CALC=86.55169472435,
+                        VALE_REFE=86.551696000000007,
+                        VALE_PARA=5.0E-4,
+                        REFERENCE='AUTRE_ASTER',
+                        PRECISION=0.011,
+                        NOM_PARA='INST',
+                        FONCTION=sigDIRN,),
+              )
+
+FIN()

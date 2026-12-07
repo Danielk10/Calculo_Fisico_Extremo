@@ -1,0 +1,214 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+#       PAR UN INDENTEUR SPHERIQUE ELASTIQUE
+#       REPRISE CAS-TEST SSNV506F: 3D (H8), METHODE CONTINUE
+#       SPHERE RIGIDE MODELISER UNIQUEMENT PAR LA SURFACE DE CONTACT
+
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET'),
+      IGNORE_ALARM=('MODELE1_63'),DEBUG=_F(SDVERI='OUI'));
+
+# <MODELE1_63> : DANS UN MODELE, IL EXISTE DES ELEMENTS DE TYPE "BORD" QUI N'ONT PAS DE VOISIN AVEC RIGIDITE
+#  LE MODELE PROVOQUANT CES ALARMES CONTIENT UNE SURFACE RIGIDE POUR LE CONTACT
+
+
+#-------------------------------------------------------
+#                      LECTURE MAILLAGE SSNV506F.MGIB
+#-------------------------------------------------------
+
+MA=LIRE_MAILLAGE(INFO=1,FORMAT='MED');
+
+SSNV506F=CREA_MAILLAGE(MAILLAGE=MA,
+                       RESTREINT=_F( GROUP_MA=('BATI',
+                                               'BASE',
+                                               'SBXY',
+                                               'SBYZ',
+                                               'SESC',
+                                               'SMAI',),
+                                     GROUP_NO=('S',
+                                               'E'),
+                                    ),
+                      )
+
+
+#-------------------------------------------------------
+#                     DEFINITION DU MODELE
+#-------------------------------------------------------
+
+SSNV506F=DEFI_GROUP(reuse =SSNV506F,
+                    MAILLAGE=SSNV506F,
+                    CREA_GROUP_NO=(_F(TOUT_GROUP_MA='OUI',), ),);
+
+MO=AFFE_MODELE(MAILLAGE=SSNV506F,
+               AFFE=_F(TOUT='OUI',
+                       PHENOMENE='MECANIQUE',
+                       MODELISATION='3D',),);
+
+# REORENTATION DES NORMALES DES SURFACES DE CONTACT
+SSNV506F=MODI_MAILLAGE(reuse =SSNV506F,
+                       MAILLAGE=SSNV506F,
+                       ORIE_PEAU=_F(GROUP_MA_PEAU='SESC',),
+                       INFO=1,);
+
+SSNV506F=MODI_MAILLAGE(reuse =SSNV506F,
+                       MAILLAGE=SSNV506F,
+                       ORIE_NORM_COQUE=_F(GROUP_MA='SMAI',
+                                          VECT_NORM=(0.0,-1.0,0.0),
+                                          GROUP_NO='E',),
+                       INFO=1,);
+
+#----------------------------------------------------------------------
+#                      DEFINITION DES MATERIAUX
+#----------------------------------------------------------------------
+
+MSPH=DEFI_MATERIAU(ELAS=_F(E=210000,
+                           NU=0.29999999999999999,),);
+
+MBATI=DEFI_MATERIAU(ELAS=_F(E=210000,
+                            NU=0.29999999999999999,),
+                    ECRO_LINE=_F(D_SIGM_EPSI=0.0,
+                                 SY=50.0,),);
+
+CHMAT=AFFE_MATERIAU(MAILLAGE=SSNV506F,
+                    AFFE=(_F(GROUP_MA='SMAI',
+                             MATER=MSPH,),
+                          _F(GROUP_MA='BATI',
+                             MATER=MBATI,),),);
+
+#----------------------------------------------------------------------
+#              DEFINITION DES PARAMETRES DE CHARGEMENT
+#----------------------------------------------------------------------
+
+RAMPE=DEFI_FONCTION(NOM_PARA='INST',
+                    VALE=(0.0,0.0,
+                          1.0,1.0,),
+                    PROL_DROITE='LINEAIRE',
+                    PROL_GAUCHE='LINEAIRE',);
+
+LINST=DEFI_LIST_REEL(DEBUT=0.0,
+                     INTERVALLE=(_F(JUSQU_A=0.01,
+                                    NOMBRE=10,),
+                                 _F(JUSQU_A=0.1,
+                                    NOMBRE=18,),
+                                 _F(JUSQU_A=1.0,
+                                    NOMBRE=9,),),);
+
+#---------------------------------------------------------------------
+#              AFFECTATION DES CONDITIONS AUX LIMITES
+#                     ET DU DEPLACEMENT IMPOSE
+#---------------------------------------------------------------------
+
+DPLIMPO=AFFE_CHAR_MECA(MODELE=MO,
+                       DDL_IMPO=(_F(GROUP_NO='SMAI',
+                                    DX=0.,DY=-100.,DZ=0.,),
+                                 _F(GROUP_NO='BASE',
+                                    DX=0.,DY=0.,DZ=0.,),
+                                 _F(GROUP_NO=('SBYZ'),
+                                    DX=0.,),
+                                 _F(GROUP_NO=('SBXY'),
+                                    DZ=0.,),),
+                                    );
+
+CONT = DEFI_CONTACT(MODELE         = MO,
+                    FORMULATION    = 'CONTINUE',
+                    ALGO_RESO_GEOM = 'NEWTON',
+                    ALGO_RESO_CONT = 'NEWTON',
+                    LISSAGE        = 'OUI',
+                    ZONE =(
+                           _F(
+                              GROUP_MA_MAIT='SMAI',
+                              GROUP_MA_ESCL='SESC',
+                             ),
+                          ),
+                   );
+
+DEFLIST=DEFI_LIST_INST(DEFI_LIST=_F(LIST_INST=LINST),),
+
+#----------------------------------------------------------------------
+#                         RESOLUTION
+#----------------------------------------------------------------------
+
+SSNV506=STAT_NON_LINE(MODELE=MO,
+                       CHAM_MATER=CHMAT,
+                       EXCIT=(_F(CHARGE=DPLIMPO,
+                                 FONC_MULT=RAMPE,),
+                              ),
+                       CONTACT  = CONT,
+                       COMPORTEMENT=(_F(RELATION='VMIS_ISOT_LINE',
+                                    GROUP_MA='BATI'),
+                                    ),
+                       INCREMENT=_F(LIST_INST=DEFLIST,
+# ON NE VA PAS PLUS LOIN CAR LE TEMPS DU TEST EST DEJA GRAND
+                                    INST_FIN=0.02,
+                                    ),
+                       METHODE='NEWTON_KRYLOV',
+                       SOLVEUR=_F(METHODE='GCPC',
+                                  PRE_COND='LDLT_INC',
+                                  #PRE_COND='LDLT_SP',
+                                  #NMAX_ITER=300,
+                                  #PCENT_PIVOT=20,
+                                  #REAC_PRECOND=15,
+                                  ),
+                       NEWTON=_F(MATRICE='TANGENTE',
+                                 REAC_ITER=1,
+                                 ),
+                       CONVERGENCE=_F(ITER_GLOB_MAXI=15,
+                       ),
+                       INFO=2,
+                       #INFO_DBG=('MECA_NON_LINE','FACTORISATION',),
+                       #INFO_DBG=('FACTORISATION',),
+                       #INFO_DBG=('APPARIEMENT',),
+                       INFO_DBG=('APPARIEMENT','SOLVEUR',),
+                       );
+
+#----------------------------------------------------------------------
+#                         POST TRAITEMENT
+#----------------------------------------------------------------------
+
+SSNV506=CALC_CHAMP(reuse =SSNV506,
+                   RESULTAT=SSNV506,
+                   FORCE='REAC_NODA',);
+
+TAB_REAC=POST_RELEVE_T(ACTION=_F(INTITULE='FORCE',
+                                 GROUP_NO='SESC',
+                                 RESULTAT=SSNV506,
+                                 NOM_CHAM='REAC_NODA',
+                                 LIST_INST=LINST,
+                                 RESULTANTE='DY',
+                                 OPERATION = 'EXTRACTION'),);
+
+IMPR_TABLE(TABLE=TAB_REAC,
+           FORMAT='TABLEAU',);
+
+#----------------------------------------------------------------------
+#                   TESTS DES RESULTATS
+#----------------------------------------------------------------------
+# TESTS SUR DES VALEURS ANALYTIQUES
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=0.2,
+           VALE_CALC=-364933.193389,
+           VALE_REFE=-3.2013509999999998E5,
+           NOM_PARA='DY',
+           TABLE=TAB_REAC,
+           FILTRE=_F(NOM_PARA='INST',
+                     VALE=0.02,),
+           )
+
+FIN();

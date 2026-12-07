@@ -1,0 +1,167 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET',),);
+
+MAIL=LIRE_MAILLAGE(FORMAT="ASTER",);
+
+MAIL=MODI_MAILLAGE(reuse =MAIL,
+                   MAILLAGE=MAIL,
+                   ORIE_PEAU=_F(GROUP_MA_PEAU='HAUT',),);
+
+MA=DEFI_MATERIAU(ELAS=_F(E=210000000000.0,
+                         NU=0.0,),);
+
+MATE=AFFE_MATERIAU(MAILLAGE=MAIL,
+                   AFFE=_F(TOUT='OUI',
+                           MATER=MA,),);
+
+MODE=AFFE_MODELE(MAILLAGE=MAIL,
+                 AFFE=_F(
+                         GROUP_MA=('FACE','HAUT',),
+                         PHENOMENE='MECANIQUE',
+                         MODELISATION='D_PLAN',),);
+
+CLFIX=AFFE_CHAR_MECA(MODELE=MODE,
+                     DDL_IMPO=_F(GROUP_NO='FIXE',
+                                 DX=0.0,
+                                 DY=0.0,),);
+
+CLROT=AFFE_CHAR_MECA(MODELE=MODE,
+                     DDL_IMPO=_F(GROUP_NO='BASCULE',
+                                 DX=1.0,
+                                 DY=1.0,
+                                 ),);
+
+pres=1.0E+10
+
+# FONCTION NON CONSTANTE POUR TESTER UNE PRESSION FONCTION DE L'ESPACE
+vpres=DEFI_FONCTION(NOM_PARA='XF',
+                    VALE=(
+                         -0.1                       , 0.0 ,
+                          0.0                       , pres,
+                          1.0                       , pres,
+                          1.1                       , 0,
+                          ),
+                    PROL_GAUCHE='EXCLU',
+                    PROL_DROITE='CONSTANT',
+                    );
+
+PRES=AFFE_CHAR_MECA_F(MODELE=MODE,
+                    PRES_REP=_F(GROUP_MA='HAUT',
+                                PRES=vpres,),);
+
+TPS=DEFI_LIST_REEL(DEBUT=0,
+                   INTERVALLE=_F(JUSQU_A=3,
+                                 NOMBRE=3,),);
+
+FROT=DEFI_FONCTION(
+                   NOM_PARA='INST',
+                   VALE=(0,0,
+                         1,0,
+                         2,1,
+                         3,1,
+                         ),);
+
+FPRE=DEFI_FONCTION(
+                   NOM_PARA='INST',
+                   VALE=(0,0,
+                         1,1,
+                         2,0,
+                         3,1,
+                         ),);
+
+# RESI_GLOB_MAXI POUR INSTANT 2 (FORCES EXTERNES NULLES)
+RESU=STAT_NON_LINE(MODELE=MODE,
+                   CHAM_MATER=MATE,
+                   EXCIT=(_F(CHARGE=CLFIX,),
+                          _F(CHARGE=CLROT,
+                             FONC_MULT=FROT,),
+                          _F(CHARGE=PRES,
+                             TYPE_CHARGE='SUIV',
+                             FONC_MULT=FPRE,
+                             ),),
+                   COMPORTEMENT=_F(RELATION='ELAS',
+                                DEFORMATION='GROT_GDEP',
+                                ),
+                   NEWTON=_F(REAC_ITER=1,MATR_RIGI_SYME='OUI',),
+                   CONVERGENCE=_F(RESI_GLOB_MAXI=1.0E-4,
+                                  ITER_GLOB_MAXI=20,),
+                   INCREMENT=_F(LIST_INST=TPS,),);
+
+RESU=CALC_CHAMP(reuse =RESU,
+                RESULTAT=RESU,
+                FORCE=('REAC_NODA',),);
+
+RESRN=POST_RELEVE_T(ACTION=_F(OPERATION='EXTRACTION',
+                              INTITULE='RESRN',
+                              RESULTAT=RESU,
+                              NOM_CHAM='REAC_NODA',
+                              GROUP_NO='FACE',
+                              RESULTANTE=('DX','DY',),
+                              ),);
+
+IMPR_TABLE(TABLE=RESRN,);
+
+# TEST EN CONFIGURATION DROITE, PRESSION SUIVANT DX
+TEST_TABLE(TABLE=RESRN,
+           FILTRE=_F(NOM_PARA='INST',
+                     VALE=1.0,),
+           NOM_PARA='DX',
+           VALE_REFE=0.0,
+           REFERENCE='ANALYTIQUE',
+           VALE_CALC=0.0,
+           CRITERE='ABSOLU',
+           )
+# TEST EN CONFIGURATION DROITE, PRESSION SUIVANT DY
+TEST_TABLE(TABLE=RESRN,
+           FILTRE=_F(NOM_PARA='INST',
+                     VALE=1.0,),
+           NOM_PARA='DY',
+           VALE_REFE=1.0E+10,
+           REFERENCE='ANALYTIQUE',
+           VALE_CALC=1.0E+10,
+           )
+
+# TEST EN CONFIGURATION TOURNEE, PRESSION SUIVANT DX
+TEST_TABLE(TABLE=RESRN,
+           FILTRE=_F(NOM_PARA='INST',
+                     VALE=3.0,),
+           NOM_PARA='DX',
+           VALE_REFE=0.,
+           REFERENCE='ANALYTIQUE',
+           VALE_CALC=0.,
+           CRITERE='ABSOLU',
+           )
+# TEST EN CONFIGURATION TOURNEE, PRESSION SUIVANT DY
+TEST_TABLE(TABLE=RESRN,
+           FILTRE=_F(NOM_PARA='INST',
+                     VALE=3.0,),
+           NOM_PARA='DY',
+           VALE_REFE=0.0,
+           REFERENCE='ANALYTIQUE',
+           VALE_CALC=0.0,
+           PRECISION=1.0E-5,
+           CRITERE='ABSOLU',
+           )
+
+IMPR_RESU(FORMAT='MED',
+          RESU=_F(RESULTAT=RESU,),);
+
+FIN();

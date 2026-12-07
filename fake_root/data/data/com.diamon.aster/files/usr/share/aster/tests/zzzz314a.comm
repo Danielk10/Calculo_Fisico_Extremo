@@ -1,0 +1,96 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+#
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET'),DEBUG=_F(SDVERI='OUI'))
+
+M=LIRE_MAILLAGE(FORMAT='MED',)
+
+FISS0=DEFI_FOND_FISS(MAILLAGE=M, SYME='NON',
+                    FOND_FISS=_F(GROUP_NO='FOND',),
+                    LEVRE_SUP=_F(GROUP_MA='LEVR_SUP',),
+                    LEVRE_INF=_F(GROUP_MA='LEVR_INF',),);
+
+import numpy as np
+nb_comp_basloc = 6
+basloc = FISS0.sdj.BASLOC.VALE.get()
+basloc = np.array(basloc).reshape((len(basloc)//nb_comp_basloc),nb_comp_basloc)[:,2:]
+nomnoe = [i.strip() for i in M.sdj.NOMNOE.get()]
+lnoff = FISS0.sdj.FOND_NOEU.get()
+basefond0 = basloc[[nomnoe.index(item.strip()) for item in lnoff],:].flatten()
+
+ndfon=[]
+vnorX=[]
+vnorY=[]
+vdirX=[]
+vdirY=[]
+
+for i in range(0,len(basefond0)//4):
+  ndfon.append(i+1)
+  vdirX.append(basefond0[4*i])
+  vdirY.append(basefond0[4*i+1])
+  vnorX.append(basefond0[4*i+2])
+  vnorY.append(basefond0[4*i+3])
+
+TABL0=CREA_TABLE(LISTE=(_F(LISTE_I=ndfon,PARA='ND_FOND'),
+                        _F(LISTE_R=vnorX,PARA='VNORX'),
+                        _F(LISTE_R=vnorY,PARA='VNORY'),
+                        _F(LISTE_R=vdirX,PARA='VDIRX'),
+                        _F(LISTE_R=vdirY,PARA='VDIRY'),
+                        ),);
+
+for i in range(0,len(basefond0)//4):
+   TEST_TABLE(TABLE=TABL0,
+              FILTRE=_F(  NOM_PARA = 'ND_FOND',
+                          VALE_I = i+1),
+              NOM_PARA='VNORX',
+              VALE_CALC=0.,
+              VALE_REFE=0.,
+              CRITERE='ABSOLU',
+              REFERENCE='ANALYTIQUE' )
+
+   TEST_TABLE(TABLE=TABL0,
+              FILTRE=_F(  NOM_PARA = 'ND_FOND',
+                          VALE_I = i+1),
+                          NOM_PARA='VNORY',
+              VALE_CALC=-1.0,
+              VALE_REFE=-1.,
+              CRITERE='ABSOLU',
+              REFERENCE='ANALYTIQUE' )
+
+   TEST_TABLE(TABLE=TABL0,
+              FILTRE=_F(  NOM_PARA = 'ND_FOND',
+                          VALE_I = i+1),
+                          NOM_PARA='VDIRX',
+              VALE_CALC=1.0,
+              VALE_REFE=1.,
+              CRITERE='ABSOLU',
+              REFERENCE='ANALYTIQUE' )
+
+   TEST_TABLE(TABLE=TABL0,
+              FILTRE=_F(  NOM_PARA = 'ND_FOND',
+                          VALE_I = i+1),
+                          NOM_PARA='VDIRY',
+              VALE_CALC=0.,
+              VALE_REFE=0.,
+              CRITERE='ABSOLU',
+              REFERENCE='ANALYTIQUE' )
+
+FIN();

@@ -1,0 +1,175 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+# person_in_charge: philippe.de-bonnieres at edf.fr
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET'), DEBUG=_F(SDVERI='OUI'))
+#......................................................................
+# PLAQUE CARREE EN TRACTION CISAILLEMENT CALCUL 2D DEF. PLANES
+# LOI DE LEMAITRE
+#......................................................................
+
+M=LIRE_MAILLAGE(UNITE=20,
+                FORMAT="ASTER")
+
+M=DEFI_GROUP(reuse=M,
+             MAILLAGE=M,
+             CREA_GROUP_MA=_F(NOM='M1',
+                              MAILLE='M1'))
+
+MO=AFFE_MODELE(MAILLAGE=M,
+               AFFE=_F(TOUT='OUI',
+                       PHENOMENE='MECANIQUE',
+                       MODELISATION='D_PLAN'))
+
+COELGA_M1 = CALC_CHAM_ELEM(MODELE=MO,
+                           GROUP_MA='M1',
+                           OPTION='COOR_ELGA')
+
+COELGA_TOUT = CALC_CHAM_ELEM(MODELE=MO,
+                             OPTION='COOR_ELGA')
+
+ACIER=DEFI_MATERIAU(ELAS=_F(E=178600.0,
+                            NU=0.3,
+                            RHO=0.0,
+                            ALPHA=0.0),
+                    LEMAITRE=_F(N=11.0,
+                                UN_SUR_K=0.00032840723,
+                                UN_SUR_M=0.178571429),
+                    VISC_ENDO=_F(SY=0.0,
+                                 R_D=-1.,
+                                 A_D=1000.))
+
+CM=AFFE_MATERIAU(MAILLAGE=M,
+                 AFFE=_F(TOUT='OUI',
+                         MATER=ACIER))
+
+# LES FORCES SONT MULTIPLIEES PAR 2 PAR RAPPORT AU TEST SSNP05A
+
+P30=DEFI_FONCTION(NOM_PARA='INST',
+                  VALE=(0.0,  0.0,
+                        20.0, 6.62177826),
+                  PROL_DROITE='LINEAIRE',
+                  PROL_GAUCHE='LINEAIRE')
+
+M30=DEFI_FONCTION(NOM_PARA='INST',
+                  VALE=
+                  (0.0,   0.0,
+                   20.0, -6.62177826),
+                  PROL_DROITE='LINEAIRE',
+                  PROL_GAUCHE='LINEAIRE')
+
+M52M30=DEFI_FONCTION(NOM_PARA='INST',
+                     VALE=
+                     (0.0,   0.0,
+                      20.0, -16.56217783),
+                     PROL_DROITE='LINEAIRE',
+                     PROL_GAUCHE='LINEAIRE')
+
+M52P30=DEFI_FONCTION(NOM_PARA='INST',
+                     VALE=
+                     (0.0,   0.0,
+                      20.0, -4.437822174),
+                     PROL_DROITE='LINEAIRE',
+                     PROL_GAUCHE='LINEAIRE')
+
+CH1=AFFE_CHAR_MECA(MODELE=MO,
+                   DDL_IMPO=(_F(NOEUD='N4',
+                                DX=0.0,
+                                DY=0.0),
+                             _F(NOEUD='N3',
+                                DX=0.0)))
+
+CH2=AFFE_CHAR_MECA_F(MODELE=MO,
+                     FORCE_NODALE=(_F(NOEUD='N2',
+                                      FX=M52P30,
+                                      FY=M30),
+                                   _F(NOEUD='N3',
+                                      FX=P30,
+                                      FY=P30),
+                                   _F(NOEUD='N1',
+                                      FX=M52M30,
+                                      FY=M30),
+                                   _F(NOEUD='N4',
+                                      FX=M30,
+                                      FY=P30)))
+
+L_INST2=DEFI_LIST_REEL(DEBUT=0.0,
+                       INTERVALLE=(_F(JUSQU_A=1.,
+                                      NOMBRE=1)))
+
+U2=STAT_NON_LINE(MODELE=MO,
+                 CHAM_MATER=CM,
+                 EXCIT=(_F(CHARGE=CH1),
+                        _F(CHARGE=CH2)),
+                 COMPORTEMENT=_F(RELATION='VISC_ENDO_LEMA',
+                                 ALGO_INTE='BRENT',
+                                 ITER_INTE_MAXI=100),
+                 INCREMENT=_F(LIST_INST=L_INST2,
+                              INST_FIN=1.),
+                 NEWTON=_F(PREDICTION='EXTRAPOLE',
+                           MATRICE='TANGENTE',
+                           REAC_ITER=1),
+                 CONVERGENCE=_F(RESI_GLOB_RELA=1.0e-01,
+                                ITER_GLOB_MAXI=500))
+
+
+U2 = CALC_CHAMP(reuse=U2,
+                RESULTAT=U2,
+                DEFORMATION=('EPSP_ELNO'),
+                PROPRIETES=('MATE_ELGA', 'MATE_ELEM'))
+
+CH_MATE_ELGA = CREA_CHAMP(RESULTAT=U2,
+                          TYPE_CHAM='ELGA_MATE_R',
+                          OPERATION='EXTR',
+                          NOM_CHAM='MATE_ELGA',
+                          NUME_ORDRE=1)
+
+CH_MATE_ELEM = CREA_CHAMP(RESULTAT=U2,
+                          TYPE_CHAM='ELEM_MATE_R',
+                          OPERATION='EXTR',
+                          NOM_CHAM='MATE_ELEM',
+                          NUME_ORDRE=1)
+
+IMPR_RESU(FORMAT="MED",
+          RESU=(
+              _F(CHAM_GD=COELGA_TOUT),
+              _F(CHAM_GD=COELGA_M1)
+          ))
+
+TEST_RESU(CHAM_ELEM=(_F(CHAM_GD=CH_MATE_ELEM,
+                        NOM_CMP='E',
+                        MAILLE = 'M1',
+                        POINT=1,
+                        VALE_CALC=178600.0),
+                     _F(CHAM_GD=CH_MATE_ELGA,
+                        NOM_CMP='E',
+                        MAILLE = 'M1',
+                        POINT=1,
+                        VALE_CALC=178600.0)),
+          RESU = (_F(RESULTAT = U2,
+                     NOM_CHAM ='EPSP_ELNO',
+                     NOM_CMP ='EPXX',
+                     NUME_ORDRE = 1,
+                     MAILLE = 'M1',
+                     NOEUD = 'N2',
+                     VALE_CALC = 5.25592366205E-4)))
+
+FIN()
+

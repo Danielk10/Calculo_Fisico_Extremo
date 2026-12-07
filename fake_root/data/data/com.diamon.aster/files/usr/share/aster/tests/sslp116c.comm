@@ -1,0 +1,321 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET'), DEBUG=_F(SDVERI='OUI'))
+
+# Prepare mesh
+MESH0=LIRE_MAILLAGE(FORMAT='MED',)
+MESH=CREA_MAILLAGE(MAILLAGE     = MESH0,
+                   INFO         = 1,
+                   COQUE_SOLIDE = _F(GROUP_MA      = 'Plaque',
+                                     GROUP_MA_SURF = 'SurfSup',
+                                  ),
+                  )
+
+# Material parameters
+alpha = 6.5E-6
+tempRefe = 20.
+nu = 0.3
+young = 30.E+06
+
+funcYoung=DEFI_FONCTION(NOM_PARA='Z',
+                     PROL_DROITE='CONSTANT',
+                     PROL_GAUCHE='CONSTANT',
+                     VALE=(0.   , young,
+                           0.125, young,
+                           0.25 , young,),)
+
+funcNu=DEFI_FONCTION(NOM_PARA='Z',
+                      PROL_DROITE='CONSTANT',
+                      PROL_GAUCHE='CONSTANT',
+                      VALE=(0.  , nu,
+                            0.25, nu),)
+
+funcAlpha=DEFI_CONSTANTE(VALE=alpha);
+
+
+MATfunc=DEFI_MATERIAU(ELAS_FO = _F(E              = funcYoung,
+                                   NU             = funcNu,
+                                   ALPHA          = funcAlpha,
+                                   TEMP_DEF_ALPHA = tempRefe,)
+                     )
+
+# Select finite elements
+MODEL=AFFE_MODELE(MAILLAGE = MESH,
+                  AFFE     = _F(TOUT='OUI',
+                                PHENOMENE='MECANIQUE',
+                                MODELISATION=('COQUE_SOLIDE',),
+                             ),
+                 )
+
+# Create field for temperature
+tempValeFunc = FORMULE(VALE='-50. + Z*400.',
+                       NOM_PARA=['Z'],)
+
+neutFieldFunc = CREA_CHAMP(OPERATION = 'AFFE',
+                           TYPE_CHAM = 'ELGA_NEUT_F',
+                           MODELE    = MODEL,
+                           PROL_ZERO = 'OUI',
+                           AFFE      = _F(TOUT    = 'OUI',
+                                          NOM_CMP = ('X1',),
+                                          VALE_F  = (tempValeFunc,),
+                                         )
+                          )
+
+geomFieldNode = CREA_CHAMP(MAILLAGE  = MESH,
+                           OPERATION = 'EXTR',
+                           TYPE_CHAM = 'NOEU_GEOM_R',
+                           NOM_CHAM  = 'GEOMETRIE',
+                          )
+
+geomFieldElga = CREA_CHAMP(MODELE    = MODEL,
+                           OPERATION = 'DISC',
+                           TYPE_CHAM = 'ELGA_GEOM_R', 
+                           CHAM_GD   = geomFieldNode,
+                          )
+
+neutFieldElga = CREA_CHAMP(OPERATION = 'EVAL',
+                           TYPE_CHAM = 'ELGA_NEUT_R',
+                           CHAM_F    = neutFieldFunc,
+                           CHAM_PARA = geomFieldElga,
+                          )
+
+neutFieldNode = CREA_CHAMP(MODELE    = MODEL,
+                           OPERATION = 'DISC',
+                           TYPE_CHAM = 'NOEU_NEUT_R', 
+                           CHAM_GD   = neutFieldElga,
+                          )
+
+tempFieldNode = CREA_CHAMP(MODELE    = MODEL,
+                           OPERATION = 'ASSE',
+                           TYPE_CHAM = 'NOEU_TEMP_R',
+                           ASSE      = _F(TOUT         = 'OUI',
+                                          CHAM_GD      = neutFieldNode,
+                                          NOM_CMP      = ('X1',),
+                                          NOM_CMP_RESU = ('TEMP',),
+                                         ),
+                           )
+
+tempFieldInit = CREA_CHAMP(MODELE    = MODEL,
+                           OPERATION = 'AFFE',
+                           AFFE      = _F(NOM_CMP = ('TEMP', ),
+                                          TOUT    = 'OUI',
+                                          VALE    = tempRefe,),
+                           TYPE_CHAM = 'CART_TEMP_R')
+
+evolTher = CREA_RESU(AFFE      = (_F(CHAM_GD = tempFieldInit,
+                                     INST    = 0.0,),
+                                  _F(CHAM_GD = tempFieldNode,
+                                     INST    = 1.0,),),
+                     NOM_CHAM  = 'TEMP',
+                     OPERATION = 'AFFE',
+                     TYPE_RESU = 'EVOL_THER')
+
+# Boundary conditions and loads
+kineCondition=AFFE_CHAR_CINE(MODELE    = MODEL,
+                             MECA_IMPO = (_F(GROUP_MA = ('FaceDA'),
+                                             DX       = 0.,),
+                                          _F(GROUP_MA = ('FaceAB'),
+                                             DY       = 0.,),
+                                          _F(GROUP_MA = ('FaceBC','FaceCD'),
+                                             DZ       = 0.,),),
+                             )
+
+# Static linear
+MATLine=AFFE_MATERIAU(MAILLAGE  = MESH,
+                       AFFE      = _F(GROUP_MA = 'Plaque',
+                                      MATER    = MATfunc,
+                                   ),
+                       AFFE_VARC = (_F(NOM_VARC = 'TEMP',
+                                       CHAM_GD  = tempFieldNode,
+                                       VALE_REF = tempRefe),
+                                    _F(NOM_VARC = 'GEOM',
+                                       CHAM_GD  = geomFieldNode,),
+                                   ),)
+
+resuLinear=MECA_STATIQUE(MODELE     = MODEL,
+                         CHAM_MATER = MATLine,
+                         EXCIT      = _F(CHARGE=kineCondition,),
+                         SOLVEUR    = _F(RESI_RELA = 1.E-5),
+                        )
+
+# Post-treatement
+resuLinear=CALC_CHAMP(reuse       = resuLinear,
+                      RESULTAT    = resuLinear,
+                      DEFORMATION = ('EPVC_ELGA',),
+                      CRITERES    = ('SIEQ_ELGA', 'EPEQ_ELGA', ),)
+
+# Output
+IMPR_RESU(RESU=_F(RESULTAT = resuLinear,))
+
+# Static linear with non-linear operator
+MATSNL=AFFE_MATERIAU(MAILLAGE  = MESH,
+                     AFFE      = _F(GROUP_MA = 'Plaque',
+                                    MATER    = MATfunc,
+                                 ),
+                     AFFE_VARC = (_F(NOM_VARC = 'TEMP',
+                                     EVOL     = evolTher,
+                                     VALE_REF = tempRefe,
+                                    ),
+                                  _F(NOM_VARC = 'GEOM',
+                                     CHAM_GD  = geomFieldNode,
+                                    ),
+                                 ),)
+
+
+ramp = DEFI_FONCTION(NOM_PARA = 'INST',
+                     VALE     = (0.0, 0.0, 1.0, 1.0))
+
+listReal = DEFI_LIST_REEL(DEBUT      = 0.0,
+                          INTERVALLE = _F(JUSQU_A = 1.0,
+                                          NOMBRE  = 1))
+
+resuLinearSNL = STAT_NON_LINE(MODELE     = MODEL,
+                              CHAM_MATER = MATSNL,
+                              EXCIT      = _F(CHARGE    = kineCondition,
+                                              FONC_MULT = ramp,),
+                              INCREMENT  = _F(LIST_INST=listReal,),)
+
+# Post-treatement
+resuLinearSNL=CALC_CHAMP(reuse       = resuLinearSNL,
+                         RESULTAT    = resuLinearSNL,
+                         DEFORMATION = ('EPVC_ELGA',),
+                         CRITERES    = ('SIEQ_ELGA', 'EPEQ_ELGA', ),)
+
+
+# Tests
+deplRefe = 0.1033
+epvcRefe = -alpha * 70.
+
+# For MECA_STATIQUE
+sixxCalcMecaStatique = 4771.158788228305
+siyyCalcMecaStatique = -4782.828485833447
+epeqCalcMecaStatique = 0.00013783350361187808
+deplTole = 0.01 * 2.6
+epvcTole = 0.01 * 1.E-6
+
+TEST_RESU(RESU=(_F(RESULTAT   = resuLinear,
+                   NUME_ORDRE = 1,
+                   GROUP_NO   = 'NodeASup',
+                   NOM_CHAM   = 'DEPL',
+                   NOM_CMP    = 'DZ',
+                   REFERENCE  = 'SOURCE_EXTERNE',
+                   VALE_CALC  = 0.1007033441430163,
+                   VALE_REFE  = deplRefe,
+                   PRECISION  = deplTole,),),)
+
+TEST_RESU(RESU=(_F(RESULTAT   = resuLinear,
+                   NUME_ORDRE = 1,
+                   GROUP_MA   = 'CellTest',
+                   POINT      = 5,
+                   NOM_CHAM   = 'SIEF_ELGA',
+                   NOM_CMP    = 'SIXX',
+                   VALE_CALC  = sixxCalcMecaStatique,),),)
+
+TEST_RESU(RESU=(_F(RESULTAT   = resuLinear,
+                   NUME_ORDRE = 1,
+                   GROUP_MA   = 'CellTest',
+                   POINT      = 1,
+                   NOM_CHAM   = 'SIEF_ELGA',
+                   NOM_CMP    = 'SIYY',
+                   VALE_CALC  = siyyCalcMecaStatique,),),)
+
+TEST_RESU(RESU=(_F(RESULTAT   = resuLinear,
+                   NUME_ORDRE = 1,
+                   GROUP_MA   = 'CellTest',
+                   POINT      = 5,
+                   NOM_CHAM   = 'EPVC_ELGA',
+                   NOM_CMP    = 'EPTHER_L',
+                   REFERENCE  = 'ANALYTIQUE',
+                   VALE_CALC  = -0.00045499999999999995,
+                   VALE_REFE  = epvcRefe,
+                   PRECISION  = epvcTole,),),)
+
+TEST_RESU(RESU=(_F(RESULTAT   = resuLinear,
+                   NUME_ORDRE = 1,
+                   GROUP_MA   = 'CellTest',
+                   POINT      = 5,
+                   NOM_CHAM   = 'EPEQ_ELGA',
+                   NOM_CMP    = 'INVA_2',
+                   VALE_CALC  = epeqCalcMecaStatique,),),)
+
+# For STAT_NON_LINE
+sixxRefe = sixxCalcMecaStatique
+siyyRefe = siyyCalcMecaStatique
+epeqRefe = epeqCalcMecaStatique
+deplTole = 0.01 * 2.6
+sixxTole = 0.01 * 1.E-6
+siyyTole = 0.01 * 1.E-6
+epvcTole = 0.01 * 1.E-6
+epeqTole = 0.01 * 1.E-6
+
+TEST_RESU(RESU=(_F(RESULTAT   = resuLinearSNL,
+                   NUME_ORDRE = 1,
+                   GROUP_NO   = 'NodeASup',
+                   NOM_CHAM   = 'DEPL',
+                   NOM_CMP    = 'DZ',
+                   REFERENCE  = 'SOURCE_EXTERNE',
+                   VALE_CALC  = 0.10070334414523618,
+                   VALE_REFE  = deplRefe,
+                   PRECISION  = deplTole,),),)
+
+TEST_RESU(RESU=(_F(RESULTAT   = resuLinearSNL,
+                   NUME_ORDRE = 1,
+                   GROUP_MA   = 'CellTest',
+                   POINT      = 5,
+                   NOM_CHAM   = 'SIEF_ELGA',
+                   NOM_CMP    = 'SIXX',
+                   REFERENCE  = 'AUTRE_ASTER',
+                   VALE_REFE  = sixxRefe,
+                   VALE_CALC  = 4771.158788424951,
+                   PRECISION  = sixxTole,),),)
+
+TEST_RESU(RESU=(_F(RESULTAT   = resuLinearSNL,
+                   NUME_ORDRE = 1,
+                   GROUP_MA   = 'CellTest',
+                   POINT      = 1,
+                   NOM_CHAM   = 'SIEF_ELGA',
+                   NOM_CMP    = 'SIYY',
+                   REFERENCE  = 'AUTRE_ASTER',
+                   VALE_REFE  = siyyRefe,
+                   VALE_CALC  = -4782.828485971404,
+                   PRECISION  = siyyTole,),),)
+
+TEST_RESU(RESU=(_F(RESULTAT   = resuLinearSNL,
+                   NUME_ORDRE = 1,
+                   GROUP_MA   = 'CellTest',
+                   POINT      = 5,
+                   NOM_CHAM   = 'EPVC_ELGA',
+                   NOM_CMP    = 'EPTHER_L',
+                   REFERENCE  = 'ANALYTIQUE',
+                   VALE_CALC  = -0.00045499999999999995,
+                   VALE_REFE  = epvcRefe,
+                   PRECISION  = epvcTole,),),)
+
+TEST_RESU(RESU=(_F(RESULTAT   = resuLinearSNL,
+                   NUME_ORDRE = 1,
+                   GROUP_MA   = 'CellTest',
+                   POINT      = 5,
+                   NOM_CHAM   = 'EPEQ_ELGA',
+                   NOM_CMP    = 'INVA_2',
+                   REFERENCE  = 'AUTRE_ASTER',
+                   VALE_CALC  = 0.00013783350361676113,
+                   VALE_REFE  = epeqRefe,
+                   PRECISION  = epeqTole,),),)
+
+FIN()

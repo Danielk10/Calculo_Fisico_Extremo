@@ -1,0 +1,724 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+# Nombre de couches
+# (dont la couche elastique correspondant au BEDROCK)
+nbcouche  = 11    ;
+
+UN        = 1.0   ;
+ZERO      = 0.0   ;
+P_PELOUSE = 1.E+2 ;
+
+YOUNG = 1.E+9 ;          # [Pa]
+NU    = 0.3   ;
+RHO   = 2105  ;          # Valeur homogeneisee
+
+K_EAU     = 2000.E+6 ;   # coefficient de compressibilite de l'eau
+K_EAU     = 1.E+8    ;
+INV_K_EAU = 1./K_EAU ;
+
+# Parametres Hujeux
+
+P0        =  -1.E+3 ;   # pression de consolidation initiale
+PCO       = -250.E+3 ;   # pression critique
+PREF      = -1.E+6   ;
+R_ELA_DEV = 0.025    ;
+R_ELA_ISO = .01      ;   # on desactive le mecanisme isotrope
+
+list_no_later_dro = ['N46','N47','N48','N49','N50','N51','N52','N53',
+                     'N54','N55','N187'];
+
+DEBUT(CODE        =_F(NIV_PUB_WEB='INTERNET', ),
+      IGNORE_ALARM=('CALCULEL4_9',),
+      DEBUG       =_F(SDVERI='OUI'),);
+
+VISCOLIQ = DEFI_CONSTANTE(VALE=0.001 );
+
+DVISCOL  = DEFI_CONSTANTE(VALE=0.0   );
+
+KINT     = DEFI_CONSTANTE(VALE=1.E-12);
+# KINT correspond a une conductivite lambda =1E-9
+#      soit a une permeabilite de K = 9.81E-6 m/s
+
+MA=LIRE_MAILLAGE(FORMAT='MED',);
+
+MA=DEFI_GROUP(reuse =MA,
+              MAILLAGE=MA,
+              CREA_GROUP_NO=_F(TOUT_GROUP_MA='OUI'));
+
+# Definition des differents modeles associes a chaque couche
+MOD=[None]*(nbcouche-1);
+U  =[None]*(nbcouche-1);
+SIG=[None]*(nbcouche-1);
+DEP=[None]*(nbcouche-1);
+VAR=[None]*(nbcouche-1);
+MAT=[None]*(nbcouche-1);
+AFFMAT=[None]*(nbcouche-1);
+T_DEP=[None]*nbcouche
+T_SIG=[None]*nbcouche
+T_VAR=[None]*nbcouche
+
+# -->5: debut boucle for
+list_group_ma=['ELEM0'];
+
+for n in range(nbcouche-1):
+
+  list_group_ma.append('ELEM'+str(n+1));
+
+  print('   n=',n,'; liste=',list_group_ma)
+
+  MOD[n] = AFFE_MODELE(MAILLAGE=MA,
+                       AFFE=_F(GROUP_MA    =tuple(list_group_ma),
+                               PHENOMENE   ='MECANIQUE',
+                               MODELISATION='3D_HMS'),);
+# <--5: fin boucle for
+
+
+#  -------------------------------------------------------------------
+#  Definition du sol sature en eau ACTIF, affectation global materiau,
+#  liste d'instants
+#  -------------------------------------------------------------------
+
+# ---- COUCHE1 : ELASTIQUE TRES RIGIDE
+MAT0=DEFI_MATERIAU(ELAS=_F(E     = 100.0*YOUNG,
+                           NU    = NU,
+                           RHO   = RHO,
+                           ALPHA = 0.0),
+                   COMP_THM='LIQU_SATU',
+                   THM_INIT=_F(PRE1 = 0.0,
+                               PORO = 0.35),
+                   THM_DIFFU=_F(RHO       = 2105.0,
+                                BIOT_COEF = 1.0,
+                                PESA_X    = 0.0,
+                                PESA_Y    = 0.0,
+                                PESA_Z    = -9.81,
+                                PERM_IN   = KINT),
+                   THM_LIQU=_F(RHO        = 1000.0,
+                               UN_SUR_K   = INV_K_EAU,
+                               VISC       = VISCOLIQ,
+                               D_VISC_TEMP= DVISCOL),);
+
+# ---- COUCHES SUIVANTES : HUJEUX
+MAT[0]=DEFI_MATERIAU(ELAS=_F(E     = YOUNG,
+                           NU    = NU,
+                           RHO   = RHO,
+                           ALPHA = 0.0),
+                   HUJEUX=_F(N      = 0.89,
+                            BETA    = 10.,
+                            D       = 1.7,
+                            B       = 1.,
+                            PHI     = 21.,
+                            ANGDIL  = 21.,
+                            PCO     = PCO,
+                            PREF    = PREF,
+                            AMON    = 0.005,
+                            ACYC    = 0.005,
+                            CMON    = 0.18,
+                            CCYC    = 0.18,
+                            RD_ELA  = R_ELA_DEV,
+                            RI_ELA  = R_ELA_ISO,
+                            RHYS    = 0.1,
+                            RMOB    = 0.5,
+                            XM      = 2.,
+                            RD_CYC  = R_ELA_DEV,
+                            RI_CYC  = R_ELA_ISO,
+                            DILA    = 1.0),
+                   COMP_THM='LIQU_SATU',
+                   THM_INIT=_F(PRE1 = 0.0,
+                               PORO = 0.35),
+                   THM_DIFFU=_F(RHO       = 2105.0,
+                                BIOT_COEF = 1.0,
+                                PESA_X    = 0.0,
+                                PESA_Y    = 0.0,
+                                PESA_Z    = -9.81,
+                                PERM_IN   = KINT),
+                   THM_LIQU=_F(RHO        = 1000.0,
+                               UN_SUR_K   = INV_K_EAU,
+                               VISC       = VISCOLIQ,
+                               D_VISC_TEMP= DVISCOL),);
+
+AFFMAT[0]=AFFE_MATERIAU(MAILLAGE=MA,
+                      AFFE=(_F(GROUP_MA=list_group_ma[1:nbcouche],
+                              MATER=MAT[0]),
+                            _F(GROUP_MA=list_group_ma[0],
+                              MATER=MAT0),),);
+
+PES=AFFE_CHAR_MECA(MODELE=MOD[0],
+                   PESANTEUR=_F(GRAVITE=9.81,
+                                DIRECTION=(0.0,0.0,-1.0,),),);
+
+CHPAR=AFFE_CHAR_CINE(MODELE=MOD[0],
+                     MECA_IMPO=_F(GROUP_MA='BAS', DZ=0.0),);
+
+TEMPS=DEFI_LIST_REEL(DEBUT=0.0,
+                     INTERVALLE=(_F(JUSQU_A=2000000.,NOMBRE=20,),
+                                 _F(JUSQU_A=3000000.,NOMBRE=20,),
+                                 _F(JUSQU_A=4000000.,NOMBRE=20,),
+                                 _F(JUSQU_A=5000000.,NOMBRE=20,),
+                                 _F(JUSQU_A=6000000.,NOMBRE=20,),
+                                 _F(JUSQU_A=7000000.,NOMBRE=20,),
+                                 _F(JUSQU_A=8000000.,NOMBRE=20,),
+                                 _F(JUSQU_A=9000000.,NOMBRE=20,),
+                                 _F(JUSQU_A=10000000.,NOMBRE=20,),
+                                 _F(JUSQU_A=11000000.,NOMBRE=20),),);
+
+#        ----------------------------------
+# INIT-  Pose couches 1 et 2 = 1ere couches
+#        ----------------------------------
+
+# Consditions aux limites en deplacement pour les premieres couches
+n_couche=2
+
+CHLAT=AFFE_CHAR_CINE(MODELE=MOD[0],
+                     MECA_IMPO=(_F(GROUP_MA=('DR1','GA1'), DX=0.0),
+                               _F(GROUP_MA=('DE1','AR1'), DY=0.0),),);
+
+# Conditions hydrauliques
+PHAUT=AFFE_CHAR_CINE(MODELE=MOD[0],
+                     MECA_IMPO=_F(GROUP_MA='HA1',
+                                 PRE1=0.0));
+
+PBAS=AFFE_CHAR_CINE(MODELE=MOD[0],
+                    MECA_IMPO=_F(GROUP_MA='HA0',
+                                PRE1=19620.0),);
+
+SIEF=CREA_CHAMP(INFO=1,
+                TYPE_CHAM='ELGA_SIEF_R',
+                OPERATION='AFFE',
+                MODELE=MOD[0],
+                PROL_ZERO='OUI',
+                AFFE=_F(GROUP_MA=list_group_ma[1],
+                        NOM_CMP=('SIXX','SIYY','SIZZ'),
+                        VALE=(P0,P0,P0,),),);
+
+
+DEFLIST =DEFI_LIST_INST(DEFI_LIST=_F(LIST_INST =TEMPS ),
+                        ECHEC=_F(EVENEMENT     = 'ERREUR',
+                                 ACTION        = 'DECOUPE',
+                                 SUBD_METHODE  = 'MANUEL',
+                                 SUBD_PAS      =2,
+                                 SUBD_NIVEAU   =10,),);
+
+# Pas d'Initialisation des contraintes
+# Mise en place de la premiere couche et de la seconde couche simultanement = 1ere couche
+# Etat initail du pb hydraulique
+
+U[0]=STAT_NON_LINE(MODELE=MOD[0],
+                 CHAM_MATER=AFFMAT[0],
+                 EXCIT=(_F(CHARGE=PHAUT),
+                        _F(CHARGE=CHPAR),
+                        _F(CHARGE=CHLAT),
+                        _F(CHARGE=PES,),),
+                 ETAT_INIT=_F(SIGM=SIEF),
+                 COMPORTEMENT=(_F(RELATION='KIT_HM',
+                               ITER_INTE_PAS=-10,
+                               RELATION_KIT=('ELAS','LIQU_SATU','HYDR_UTIL'),
+                               GROUP_MA=list_group_ma[0]),
+                            _F(ITER_INTE_MAXI=50,
+                               RESI_INTE_RELA=1.E-8,
+                               ITER_INTE_PAS=-5,
+                               RELATION='KIT_HM',
+                               ALGO_INTE='NEWTON_RELI',
+                               RELATION_KIT=('HUJEUX','LIQU_SATU','HYDR_UTIL'),
+                               GROUP_MA=list_group_ma[1])),
+                 INCREMENT=_F(LIST_INST=DEFLIST,
+                              INST_INIT=0.,
+                              INST_FIN=2000000.0,),
+                 NEWTON=_F(MATRICE='TANGENTE',
+                           REAC_ITER=1),
+                 ARCHIVAGE=_F(LIST_INST=TEMPS,),
+                 #AFFICHAGE=_F(INFO_RESIDU='OUI',),
+                 CONVERGENCE=_F(ITER_GLOB_MAXI=10,
+                                RESI_GLOB_RELA = 1E-8,),);
+
+DEP[0]=CREA_CHAMP(TYPE_CHAM='NOEU_DEPL_R',
+                OPERATION='EXTR',
+                RESULTAT=U[0],
+                NOM_CHAM='DEPL',
+                INST=2000000.0,
+                INFO=1,);
+
+SIG[0]=CREA_CHAMP(INFO=1,
+                TYPE_CHAM='ELGA_SIEF_R',
+                OPERATION='EXTR',
+                RESULTAT=U[0],
+                NOM_CHAM='SIEF_ELGA',
+                INST=2000000.0,);
+
+VAR[0]=CREA_CHAMP(INFO=1,
+                TYPE_CHAM='ELGA_VARI_R',
+                OPERATION='EXTR',
+                RESULTAT=U[0],
+                NOM_CHAM='VARI_ELGA',
+                INST=2000000.0,);
+
+U[0]=CALC_CHAMP(reuse=U[0],
+                CONTRAINTE=('SIGM_ELNO',),
+                CRITERES=('SIEQ_ELNO',),
+                VARI_INTERNE=('VARI_ELNO'),
+                RESULTAT=U[0])
+
+
+T_DEP[0]=POST_RELEVE_T(ACTION=_F(INTITULE='DEPLACEMENT',
+                                 NOEUD=list_no_later_dro[0],
+                                 RESULTAT=U[0],
+                                 NOM_CHAM='DEPL',
+                                 NOM_CMP=('DZ','PRE1'),
+                                 OPERATION='EXTRACTION'),);
+
+list_noeu_haut = list_no_later_dro[:2]
+
+# -->9: Boucle sur le nombre de noeuds a post-traiter
+for i, noeud in enumerate(list_noeu_haut):
+
+   T_TMP = POST_RELEVE_T(ACTION=_F(INTITULE='DEPLACEMENT',
+                                   NOEUD=noeud,
+                                   RESULTAT=U[0],
+                                   NOM_CHAM='DEPL',
+                                   NOM_CMP=('DZ','PRE1'),
+                                   OPERATION='EXTRACTION'),);
+
+   if i == 0:
+
+     T_DEPL = CALC_TABLE(TABLE=T_TMP,
+                         ACTION=(_F(OPERATION='EXTR',
+                                    NOM_PARA=('INST', 'DZ', 'NOEUD'),),
+                                 _F(OPERATION='RENOMME',
+                                    NOM_PARA=('DZ', 'DZ_%s' % noeud),),),);
+   else:
+
+     T_TMP = CALC_TABLE(reuse=T_TMP,
+                        TABLE=T_TMP,
+                        ACTION=(_F(OPERATION='EXTR',
+                                   NOM_PARA=('INST', 'DZ', 'NOEUD'),),
+                                _F(OPERATION='RENOMME',
+                                   NOM_PARA=('DZ', 'DZ_%s' % noeud),),),);
+
+     T_DEPL = CALC_TABLE(reuse=T_DEPL,
+                         TABLE=T_DEPL,
+                         ACTION=_F(OPERATION='COMB',
+                                   TABLE=T_TMP,
+                                   NOM_PARA='INST'),);
+
+   DETRUIRE(NOM=T_TMP);
+
+# <--9: fin boucle for
+
+
+T_SIG[0]=POST_RELEVE_T(ACTION=_F(INTITULE='CONTRAINTES',
+                                 NOEUD=list_no_later_dro[0],
+                                 RESULTAT=U[0],
+                                 NOM_CHAM='SIGM_ELNO',
+                                 NOM_CMP=('SIXX','SIYY','SIZZ'),
+                                 OPERATION='EXTRACTION'),);
+
+T_DEP[1]=POST_RELEVE_T(ACTION=_F(INTITULE='DEPLACEMENT',
+                                 NOEUD=list_no_later_dro[:2],
+                                 RESULTAT=U[0],
+                                 NOM_CHAM='DEPL',
+                                 NOM_CMP=('DZ','PRE1'),
+                                 OPERATION='EXTRACTION'),);
+
+T_SIG[1]=POST_RELEVE_T(ACTION=_F(INTITULE='CONTRAINTES',
+                                 NOEUD=list_no_later_dro[:2],
+                                 RESULTAT=U[0],
+                                 NOM_CHAM='SIGM_ELNO',
+                                 NOM_CMP=('SIXX','SIYY','SIZZ'),
+                                 OPERATION='EXTRACTION'),);
+
+T_VAR[1]=POST_RELEVE_T(ACTION=_F(INTITULE='VARIABLES INTERNES',
+                                 NOEUD=list_no_later_dro[:2],
+                                 RESULTAT=U[0],
+                                 NOM_CHAM='VARI_ELNO',
+                                 NOM_CMP=('V1','V2','V3','V4','V23','V33','V34'),
+                                 OPERATION='EXTRACTION'),);
+
+IMPR_TABLE(TABLE=T_DEP[1]);
+
+IMPR_TABLE(TABLE=T_SIG[1]);
+
+IMPR_TABLE(TABLE=T_VAR[1]);
+
+CHNUL=CREA_CHAMP(TYPE_CHAM='NOEU_DEPL_R',
+                 OPERATION='AFFE',
+                 MAILLAGE=MA,
+                 AFFE=_F(TOUT='OUI',
+                         NOM_CMP=('DX','DY','DZ','PRE1',),
+                         VALE=(0.,0.,0.,0.),),);
+
+#         -------------------------
+# SUITE-  Pose couches 3 a nbcouche
+#         -------------------------
+
+
+# Hauteur successive de la colonne au fur et a mesure de la construction
+Height = [2,4,6,8,10,12,14,16,18,20,22];
+
+# DEFINITION FONCTION PROJECTION SUIVANT Z
+def PROJ(x,Hauteur) :
+    if x<=Hauteur : return x
+    if x>Hauteur  : return Hauteur
+
+list_noeu_haut=list_no_later_dro[:2]
+
+# -->10: Boucle sur la pose des couches 3 a nbcouche
+for n in range(1,nbcouche-1):
+
+    DETRUIRE(NOM=(CHLAT, PHAUT, SIEF, CHPAR))
+    if n > 1:
+       DETRUIRE(NOM=(INIDEP, INISIG))
+
+    n_couche = n+2
+    print(' > n_couche          =',n_couche)
+
+    list_noeu_haut.append(list_no_later_dro[n_couche-1])
+    # on peut faire aussi :
+    # >>    list_noeu_haut = list_no_later_dro[3:2*n_couche:2]
+
+    print(' > list_noeu_haut    =',list_noeu_haut)
+
+    print(' > list_no_later_dro =',list_no_later_dro[:n_couche])
+
+    t_init=(n+1)*1.E+6;
+
+    t_pesa=t_init+1.E+4;
+
+    t_fin =(n+2)*1.E+6;
+
+    FONCH = DEFI_FONCTION(NOM_PARA='INST',
+                          PROL_DROITE='CONSTANT',
+                          PROL_GAUCHE='CONSTANT',
+                          VALE=(t_init, 0.,
+                                t_pesa, 1.),);
+
+    # ---- COUCHES SUIVANTES : HUJEUX
+    MAT[n]=DEFI_MATERIAU(ELAS=_F(E     = YOUNG,
+                           NU    = NU,
+                           RHO   = RHO,
+                           ALPHA = 0.0),
+                   HUJEUX=_F(N      = 0.89,
+                            BETA    = 10.,
+                            D       = 1.7,
+                            B       = 1.,
+                            PHI     = 21.,
+                            ANGDIL  = 21.,
+                            PCO     = PCO,
+                            PREF    = PREF,
+                            AMON    = 0.005,
+                            ACYC    = 0.005,
+                            CMON    = 0.18,
+                            CCYC    = 0.18,
+                            RD_ELA  = R_ELA_DEV,
+                            RI_ELA  = R_ELA_ISO,
+                            RHYS    = 0.1,
+                            RMOB    = 0.5,
+                            XM      = 2.,
+                            RD_CYC  = R_ELA_DEV,
+                            RI_CYC  = R_ELA_ISO,
+                            DILA    = 1.0),
+                   COMP_THM='LIQU_SATU',
+                   THM_INIT=_F(PRE1 = 0.0,
+                               PORO = 0.35),
+                   THM_DIFFU=_F(RHO       = 2105.0,
+                                BIOT_COEF = 1.0,
+                                PESA_X    = 0.0,
+                                PESA_Y    = 0.0,
+                                PESA_Z    = -9.81,
+                                PESA_MULT = FONCH,
+                                PERM_IN   = KINT),
+                   THM_LIQU=_F(RHO        = 1000.0,
+                               UN_SUR_K   = INV_K_EAU,
+                               VISC       = VISCOLIQ,
+                               D_VISC_TEMP= DVISCOL),);
+
+    AFFMAT[n]=AFFE_MATERIAU(MAILLAGE=MA,
+                      AFFE=(_F(GROUP_MA=list_group_ma[n+1],
+                              MATER=MAT[n]),
+                            _F(GROUP_MA=list_group_ma[1:n+1],
+                              MATER=MAT[0]),
+                            _F(GROUP_MA=list_group_ma[0],
+                              MATER=MAT0),),);
+
+    PESHAU=AFFE_CHAR_MECA(MODELE=MOD[n],
+                          PESANTEUR=_F(GRAVITE=9.81,
+                                       DIRECTION=(0.0,0.0,-1.0,),
+                                       GROUP_MA =list_group_ma[n+1]),);
+
+    PESBAS=AFFE_CHAR_MECA(MODELE=MOD[n],
+                          PESANTEUR=_F(GRAVITE=9.81,
+                                       DIRECTION=(0.0,0.0,-1.0,),
+                                       GROUP_MA =list_group_ma[:n+1]),);
+
+    CHPAR=AFFE_CHAR_CINE(MODELE=MOD[n],
+                     MECA_IMPO=_F(GROUP_MA='BAS', DZ=0.0),);
+    # Deplacements lateraux nuls
+    CHLAT=AFFE_CHAR_CINE(INFO=1,
+                         MODELE=MOD[n],
+                         MECA_IMPO=(_F(GROUP_MA=('GA'+str(n+1),'DR'+str(n+1)),
+                                      DX=0.0),
+                                   _F(GROUP_MA=('DE'+str(n+1),'AR'+str(n+1)),
+                                      DY=0.0,),),);
+
+    # Pression hydraulique nulle en haut de la couche posee (numero n)
+    PHAUT=AFFE_CHAR_CINE(INFO=1,
+                         MODELE=MOD[n],
+                         MECA_IMPO=_F(GROUP_MA='HA'+str(n+1),
+                                     PRE1=0.0,),);
+
+    SIEF=CREA_CHAMP(INFO=1,
+                    TYPE_CHAM='ELGA_SIEF_R',
+                    OPERATION='AFFE',
+                    MODELE=MOD[n],
+                    PROL_ZERO='OUI',
+                    AFFE=_F(GROUP_MA=list_group_ma[n+1],
+                            NOM_CMP =('SIXX','SIYY','SIZZ'),
+                            VALE    =(P0,P0,P0,),),);
+
+    print(' > list_group_ma_bas =',list_group_ma[:n+1])
+    print('   list_group_ma_hau =',list_group_ma[n+1])
+
+    # Initialisation des champs de deplacement et de contrainte dans les couches
+    # deja calculees
+    INIDEP=CREA_CHAMP(INFO=1,
+                      TYPE_CHAM='NOEU_DEPL_R',
+                      OPERATION='ASSE',
+                      MODELE=MOD[n],
+                      OPTION='DEPL',
+                      ASSE=_F(GROUP_MA=list_group_ma[:n+1],
+                              CHAM_GD=DEP[n-1],),);
+
+    FX = FORMULE(NOM_PARA=('X'),VALE='X')
+    FY = FORMULE(NOM_PARA=('Y'),VALE='Y')
+    FZ = FORMULE(NOM_PARA=('Z'),VALE='PROJ(Z,%f)'%Height[n], PROJ=PROJ)
+
+    DEPL_PJ = PROJ_CHAMP(INFO =1,
+                         PROJECTION = 'OUI',
+                         METHODE    = 'COLLOCATION',
+                         MODELE_1   = MOD[n-1],
+                         MODELE_2   = MOD[n],
+                         CHAM_GD    = DEP[n-1],
+                         VIS_A_VIS  = _F(GROUP_MA_1 = list_group_ma[:n+1],
+                                         GROUP_MA_2 = list_group_ma[:n+2],
+                                         TRANSF_GEOM_2 = (FX, FY, FZ),
+                                           ),);
+
+    CH_BID = CREA_CHAMP(INFO=1,
+                         TYPE_CHAM='NOEU_DEPL_R',
+                         OPERATION='ASSE',
+                         MODELE = MOD[n],
+                         ASSE=_F(GROUP_MA=list_group_ma[:n+2],
+                                CHAM_GD = DEPL_PJ,
+                                NOM_CMP = ('DX','DY','DZ'),
+                         ),);
+    Z1 = Height[n+1];
+    Z0 = Height[n];
+
+    DXN = FORMULE(NOM_PARA=('DX','Z'),VALE='DX*(%f-Z)/(%f-%f)'%(Z1,Z1,Z0))
+    DYN = FORMULE(NOM_PARA=('DY','Z'),VALE='DY*(%f-Z)/(%f-%f)'%(Z1,Z1,Z0))
+    DZN = FORMULE(NOM_PARA=('DZ','Z'),VALE='DZ*(%f-Z)/(%f-%f)'%(Z1,Z1,Z0))
+
+    CH_GEOM = CREA_CHAMP(INFO=1,
+                         TYPE_CHAM = 'NOEU_GEOM_R',
+                         MAILLAGE = MA,
+                         OPERATION='EXTR',
+                         NOM_CHAM = 'GEOMETRIE',);
+
+
+    CH_FONC = CREA_CHAMP(INFO=1,
+                         TYPE_CHAM='NOEU_NEUT_F',
+                         OPERATION='AFFE',
+                         MODELE = MOD[n],
+                         AFFE=_F(GROUP_MA=list_group_ma[n+1],
+                                  VALE_F = (DXN,DYN,DZN),
+                                  NOM_CMP= ('X1','X2','X3'),
+                               ),);
+
+    CH_EVAL = CREA_CHAMP(INFO=1,
+                         TYPE_CHAM='NOEU_NEUT_R',
+                         OPERATION='EVAL',
+                         CHAM_F = CH_FONC,
+                         CHAM_PARA = (DEPL_PJ,CH_GEOM),
+                               );
+
+    CH_DEPL = CREA_CHAMP(INFO=1,
+                         TYPE_CHAM='NOEU_DEPL_R',
+                         OPERATION='ASSE',
+                         MODELE = MOD[n],
+                         ASSE=_F(GROUP_MA=list_group_ma[n+1],
+                                CHAM_GD = CH_EVAL,
+                                NOM_CMP = ('X1','X2','X3'),
+                                NOM_CMP_RESU = ('DX','DY','DZ'),
+                         ),);
+
+    DEPL_IN=CREA_CHAMP(INFO=1,
+                      TYPE_CHAM='NOEU_DEPL_R',
+                      OPERATION='ASSE',
+                      MODELE=MOD[n],
+
+                      ASSE=(_F(TOUT='OUI',
+                               CHAM_GD=CHNUL,),
+                            _F(GROUP_MA=list_group_ma[:n+1],
+                               CHAM_GD=INIDEP,
+                               CUMUL='OUI',
+                               COEF_R=1.0),
+                            _F(GROUP_MA=list_group_ma[n+1],
+                               CHAM_GD=CH_DEPL,
+                               CUMUL='NON',
+                               COEF_R=1.0,),
+                               ),);
+
+    INISIG=CREA_CHAMP(INFO=1,
+                      TYPE_CHAM='ELGA_SIEF_R',
+                      OPERATION='ASSE',
+                      MODELE=MOD[n],
+                      PROL_ZERO='OUI',
+                      ASSE=(_F(GROUP_MA=list_group_ma[n+1],
+                               CHAM_GD=SIEF,
+                               CUMUL='OUI',
+                               COEF_R=1.0),
+                            _F(GROUP_MA=list_group_ma[:n+1],
+                               CHAM_GD=SIG[n-1],
+                               CUMUL='OUI',
+                               COEF_R=1.0,),),);
+
+    INIVAR=CREA_CHAMP(INFO=1,
+                      TYPE_CHAM='ELGA_VARI_R',
+                      OPERATION='ASSE',
+                      MODELE=MOD[n],
+                      PROL_ZERO='OUI',
+                      ASSE=_F(GROUP_MA=list_group_ma[:n+1],
+                              CHAM_GD=VAR[n-1],
+                              CUMUL='OUI',
+                              COEF_R=1.0),);
+
+    U[n]=STAT_NON_LINE(MODELE=MOD[n],
+                 CHAM_MATER=AFFMAT[n],
+                 EXCIT=(_F(CHARGE=PHAUT),
+                        _F(CHARGE=CHPAR),
+                        _F(CHARGE=CHLAT),
+                        _F(CHARGE=PESBAS),
+                        _F(CHARGE=PESHAU, FONC_MULT=FONCH,),),
+                 COMPORTEMENT=(_F(RELATION='KIT_HM',
+                               ITER_INTE_PAS=-10,
+                               RELATION_KIT=('ELAS','LIQU_SATU','HYDR_UTIL'),
+                               GROUP_MA=list_group_ma[0]),
+                            _F(ITER_INTE_MAXI=50,
+                               ITER_INTE_PAS=-5,
+                               RESI_INTE_RELA=1.E-8,
+                               RELATION='KIT_HM',
+                               ALGO_INTE='NEWTON_RELI',
+                               RELATION_KIT=('HUJEUX','LIQU_SATU','HYDR_UTIL'),
+                               GROUP_MA=list_group_ma[1:n+2])),
+                 ETAT_INIT=_F(DEPL=DEPL_IN,
+                              SIGM=INISIG,
+                              VARI=INIVAR),
+                 INCREMENT=_F(LIST_INST=DEFLIST,
+                              INST_INIT=t_init,
+                              INST_FIN=t_fin,),
+                 NEWTON=_F(MATRICE='TANGENTE',
+                           REAC_ITER=1),
+                 ARCHIVAGE=_F(LIST_INST=TEMPS,),
+                 #AFFICHAGE=_F(INFO_RESIDU='OUI',),
+                 CONVERGENCE=_F(ITER_GLOB_MAXI=20,
+                                RESI_GLOB_RELA=1.E-8,),);
+
+    DEP[n]=CREA_CHAMP(TYPE_CHAM='NOEU_DEPL_R',
+                      OPERATION='EXTR',
+                      RESULTAT=U[n],
+                      NOM_CHAM='DEPL',
+                      INST = t_fin,
+                      INFO=1,);
+
+    SIG[n]=CREA_CHAMP(TYPE_CHAM='ELGA_SIEF_R',
+                      OPERATION='EXTR',
+                      RESULTAT=U[n],
+                      NOM_CHAM='SIEF_ELGA',
+                      INST = t_fin,
+                      INFO=1,);
+
+    VAR[n]=CREA_CHAMP(TYPE_CHAM='ELGA_VARI_R',
+                OPERATION='EXTR',
+                RESULTAT=U[n],
+                NOM_CHAM='VARI_ELGA',
+                INST = t_fin,
+                INFO=1,);
+
+    U[n]=CALC_CHAMP(reuse=U[n],
+                    CONTRAINTE=('SIGM_ELNO'),
+                    VARI_INTERNE=('VARI_ELNO'),
+                    RESULTAT=U[n]);
+
+
+# -->15: Boucle sur le nombre de noeuds a post-traiter
+#     for noeud in list_noeu_haut:
+#
+#        T_TMP = POST_RELEVE_T(ACTION=_F(INTITULE='DEPLACEMENT',
+#                                        NOEUD=noeud,
+#                                        RESULTAT=U[n],
+#                                        NOM_CHAM='DEPL',
+#                                        NOM_CMP=('DZ','PRE1'),
+#                                        OPERATION='EXTRACTION'),);
+#
+#        T_TMP = CALC_TABLE(reuse=T_TMP,
+#                           TABLE=T_TMP,
+#                           ACTION=(_F(OPERATION='EXTR',
+#                                      NOM_PARA=('INST', 'DZ', 'NOEUD')),
+#                                   _F(OPERATION='RENOMME',
+#                                      NOM_PARA=('DZ', 'DZ_%s' % noeud)),),);
+#
+#        T_DEPL = CALC_TABLE(reuse=T_DEPL,
+#                            TABLE=T_DEPL,
+#                            ACTION=_F(OPERATION='COMB',
+#                                      TABLE=T_TMP,
+#                                      NOM_PARA='INST'),);
+#
+#        DETRUIRE(NOM=T_TMP);
+#
+# # <--15: fin boucle for
+#
+#     IMPR_TABLE(UNITE=6, TABLE=T_DEPL, FORMAT='ASTER');
+
+    T_DEP[n+1]=POST_RELEVE_T(ACTION=_F(INTITULE='DEPLACEMENT',
+                                       NOEUD=tuple(list_noeu_haut),
+                                       RESULTAT=U[n],
+                                       NOM_CHAM='DEPL',
+                                       NOM_CMP=('DZ','PRE1'),
+                                       OPERATION='EXTRACTION'),);
+
+
+    T_SIG[n+1]=POST_RELEVE_T(ACTION=_F(INTITULE='CONTRAINTES',
+                                       NOEUD=tuple(list_noeu_haut),
+                                       RESULTAT=U[n],
+                                       NOM_CHAM='SIGM_ELNO',
+                                       NOM_CMP=('SIXX','SIYY','SIZZ'),
+                                       OPERATION='EXTRACTION'),);
+
+    T_VAR[n+1]=POST_RELEVE_T(ACTION=_F(INTITULE='VARIABLES INTERNES',
+                                       NOEUD=tuple(list_noeu_haut),
+                                       RESULTAT=U[n],
+                                       NOM_CHAM='VARI_ELNO',
+                                       NOM_CMP=('V1','V2','V3','V4','V23','V33','V34'),
+                                       OPERATION='EXTRACTION'),);
+
+# <--10: fin boucle for
+
+FIN();
+
+# Le post-traitement est donne en poursuite dans le fichier
+# de commandes wtnv132a.com1

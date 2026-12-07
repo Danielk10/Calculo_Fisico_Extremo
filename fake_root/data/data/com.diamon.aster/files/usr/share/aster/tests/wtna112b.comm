@@ -1,0 +1,351 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+#
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET'), )
+
+
+
+MA = LIRE_MAILLAGE(FORMAT="ASTER",)
+
+
+MA=DEFI_GROUP( reuse=MA,  MAILLAGE=MA,
+             CREA_GROUP_MA=_F(NOM='TOUT',TOUT='OUI',)
+                   )
+
+
+MA = MODI_MAILLAGE( reuse        = MA,
+                    MAILLAGE     = MA,
+                    ORIE_PEAU = _F( GROUP_MA_PEAU = ('DROITE','HAUT','BAS'),));
+
+
+T1= 3600;
+
+
+
+NORDRE = 10
+
+
+INST1=DEFI_LIST_REEL(DEBUT=0.0,
+                     INTERVALLE=(
+                      _F( JUSQU_A=T1,NOMBRE=NORDRE,),
+                             ),
+                     );
+
+
+
+# Affectation du modele de calcul
+
+
+MODELE=AFFE_MODELE(MAILLAGE=MA,
+                   AFFE=_F(TOUT='OUI',
+                           PHENOMENE='MECANIQUE',
+                           MODELISATION='AXIS_THMS',),);
+
+
+
+K0 = 4200*1.e6;
+G = 1140*1.e6;
+
+E0 = 9.*K0*G /(3.*K0+G)
+NU0    = (3.*K0-2.*G) /(6.*K0+2.*G)
+G0 = E0/(2.*(1.+NU0))
+#
+# E0 = 3,14 GPa
+# NU = 0.375
+RHO = 2390;
+
+
+INV_K_EAU = 5.E-10 ;
+
+VISCOLIQ = DEFI_CONSTANTE(VALE=0.001 );
+
+DVISCOL  = DEFI_CONSTANTE(VALE=0.0   );
+
+KINT     = DEFI_CONSTANTE(VALE=1.E-21);
+
+# LAMB1 = PORO * LAMBLIQ = 0.18 * 0.6
+LAMB1=DEFI_CONSTANTE(VALE=0.108,);
+
+# LAMB2 = (1-PORO) * LAMBS = (1-0.18) * 1,83
+
+LAMB2=1.51
+
+UN=DEFI_CONSTANTE(VALE=1.0,);
+
+ZERO=DEFI_CONSTANTE(VALE=0.0,);
+
+# ARGILITE
+BIOTARG = 0.6
+
+THMALP1 = DEFI_CONSTANTE(VALE=0.000100)
+
+MAT1=DEFI_MATERIAU(
+# LE MATERIAU EST ISOTROPE MAIS ON TESTE LES ROUTINES D'ORTHOROPIE
+                     ELAS_ORTH=_F(
+                             E_L  = E0,
+                             E_T  = E0,
+                             E_N  = E0,
+                             RHO = RHO,
+                             NU_LN = NU0,
+                             NU_LT = NU0,
+                             NU_TN = NU0,
+                             G_LT = G0,
+                             G_LN = G0,
+                             G_TN = G0,
+                             ALPHA_L=1.E-05,
+                             ALPHA_T=1.E-05,
+                             ALPHA_N=1.E-05,
+               ),
+# EQUIVALENT A CI-DESSOUS
+#                     ELAS=_F(E=E0,
+#                             NU=NU0,
+#                             RHO=RHO,
+#                             ALPHA=1.E-05,),
+                      COMP_THM = 'LIQU_SATU',
+                      THM_LIQU=_F(RHO=1000.0,
+                                  UN_SUR_K=INV_K_EAU,
+                                  ALPHA=THMALP1,
+                                  CP=4180.0,
+                                  VISC=VISCOLIQ,
+                                  D_VISC_TEMP=DVISCOL,),
+                      THM_INIT=_F(TEMP=273.0,
+                                  PRE1=0.0,
+                                  PORO=0.18,
+                                  DEGR_SATU=1.0,),
+                      THM_DIFFU=_F(
+                                   RHO=2410.0,
+                                   CP=1065.0,
+                                   BIOT_L=BIOTARG,
+                                   BIOT_T=BIOTARG,
+                                   BIOT_N=BIOTARG,
+                                   SATU_PRES=UN,
+                                   D_SATU_PRES=ZERO,
+                                   PESA_X=0.0,
+                                   PESA_Y=0.0,
+                                   PESA_Z=0.0,
+                                   PERMIN_L=KINT,
+                                   PERMIN_T=KINT,
+                                   PERM_LIQU=UN,
+                                   D_PERM_LIQU_SATU=ZERO,
+                                   LAMB_TL=LAMB1,
+                                   LAMB_TT=LAMB1,
+                                   LAMB_C_T=LAMB2,
+                                   LAMB_C_L=LAMB2,
+                                   ),);
+
+
+# affectation du materiaux
+
+CHMAT0=AFFE_MATERIAU(MAILLAGE=MA,
+                     AFFE=_F(TOUT='OUI',
+                             MATER=MAT1,),);
+
+
+
+ # Definition des conditions aux limites
+
+
+ # Condition  de confinement (contrainte totale imposee):
+
+PCONF = 12.E6
+PINI = 4.E6
+PRHAUT = AFFE_CHAR_MECA(MODELE   = MODELE,
+                       PRES_REP = (
+                       _F(GROUP_MA = ('HAUT', 'DROITE'), PRES     = PCONF),
+                        ),)
+#
+# CONDITION DE SYMETRIE
+#
+
+CLFMEC=AFFE_CHAR_CINE(MODELE=MODELE,
+                       MECA_IMPO=(_F(GROUP_MA='BAS',  DY=0.0,),
+                                  _F(GROUP_MA='GAUCHE',  DX=0.0,),),);
+
+
+
+
+#Chargement thermique sur la surface droite et superieur
+
+DTEMP = 40.
+CLFT=AFFE_CHAR_CINE(MODELE=MODELE,
+                       MECA_IMPO=_F(GROUP_MA=('HAUT','DROITE'),
+                                   TEMP=1.,),);
+
+EV_THER=DEFI_FONCTION(      NOM_PARA='INST',
+                           PROL_DROITE='CONSTANT',
+                         VALE=( 0.0,  20.,
+                                 T1,  20.+DTEMP,),
+                       )
+
+
+
+
+
+# Definition de l etat initial en DDL et un champs de Contrainte
+DDL_INIT= CREA_CHAMP(MAILLAGE = MA,
+                     OPERATION = 'AFFE',
+                     TYPE_CHAM = 'NOEU_DEPL_R',
+                     AFFE=(
+                     _F(TOUT = 'OUI', NOM_CMP = ('DX','DY'),  VALE = (0.,0.),),
+                     _F(TOUT = 'OUI', NOM_CMP = 'PRE1',  VALE = PINI,),
+                     _F(TOUT = 'OUI', NOM_CMP = 'TEMP',  VALE = 20.,),
+                     ),);
+SIPAG0 = -BIOTARG * PINI
+SIEFF0 = -PCONF - SIPAG0
+
+ENT1 = PINI/1000.
+SIGINIT=CREA_CHAMP(     MODELE=MODELE,
+                        OPERATION='AFFE',
+                        TYPE_CHAM='CART_SIEF_R',
+                        AFFE=(  _F(     GROUP_MA='COX',
+                            NOM_CMP=
+                                    (
+                     'SIXX','SIYY','SIZZ',
+                     'SIXY','SIYZ','SIXZ',
+                     'SIPXX','SIPYY','SIPZZ','SIPXY','SIPXZ','SIPYZ',
+                     'M11','FH11X','FH11Y','FH11Z','ENT11',
+                     'QPRIM','FHTX','FHTY',
+                                    ),
+                         VALE=
+                                 (
+                     SIEFF0,SIEFF0,SIEFF0,
+                     0.0, 0.0, 0.0,
+                     SIPAG0,SIPAG0,SIPAG0,0.0, 0.0, 0.0,
+                     0.0,0.0,0.0,0.0,ENT1,
+                     0.0,0.0,0.0,
+                                 ),
+                                        ),
+                                ),
+                  );
+
+#
+# ON FAIT TOURNER LE REPERE POUR TESTER L'ANISOTROPIE DANS LE CAS THERMIQUE : LE MILIEU RESTE CEPENDANT ICI ISOTROPE
+#
+#=> ANGLE NAUTIQUE UTILISES PAR ASTER (A. Nautique classique)
+#
+BETA = -60.
+ALPHA = 30.
+
+ORIREP=AFFE_CARA_ELEM(MODELE=MODELE,
+       MASSIF=( _F(GROUP_MA=('TOUT'),
+                   ANGL_REP=(ALPHA,BETA),
+                        ),),);
+# On passe au calcul avec NORDRE CORRESPONDANT A WTNA112A - on teste aussi la matrice secante pour ELAS_ORTH
+
+U0=STAT_NON_LINE(MODELE=MODELE,
+                 CARA_ELEM=ORIREP,
+                 CHAM_MATER=CHMAT0,
+                 EXCIT=(
+                        _F(CHARGE=CLFMEC,),
+                        _F(CHARGE=PRHAUT,),
+                        _F(CHARGE=CLFT,FONC_MULT = EV_THER,),),
+                 SCHEMA_THM=_F(PARM_THETA=1.,),
+                 COMPORTEMENT=_F(RELATION='KIT_THM',
+                              RELATION_KIT=('ELAS','LIQU_SATU','HYDR_UTIL'),),
+                 INCREMENT=_F(LIST_INST=INST1,
+                              INST_FIN=T1,
+                                ),
+                 ETAT_INIT =_F(SIGM=SIGINIT,DEPL=DDL_INIT),
+                 NEWTON=_F(MATRICE='TANGENTE',
+                           REAC_ITER=1,
+                           PAS_MINI_ELAS=4000,),
+                 CONVERGENCE=_F(ITER_GLOB_MAXI=50,),
+                 ARCHIVAGE  = _F( LIST_INST  = INST1,),
+                       );
+
+
+
+PREF = PINI + DTEMP*2.25E05
+TEST_RESU(
+           RESU=_F(  RESULTAT = U0,
+             NUME_ORDRE = NORDRE,
+             NOM_CHAM = 'DEPL',
+             NOM_CMP = 'PRE1',
+             NOEUD = 'N1',
+             VALE_REFE = PREF,
+             VALE_CALC = 12979463.494948607,
+             CRITERE = 'RELATIF',
+             PRECISION = 0.01,
+                  REFERENCE='ANALYTIQUE',)
+           )
+TEST_RESU(
+           RESU=_F(  RESULTAT = U0,
+             NUME_ORDRE = NORDRE,
+             NOM_CHAM = 'DEPL',
+             NOM_CMP = 'PRE1',
+             NOEUD = 'N2',
+             VALE_REFE = PREF,
+             VALE_CALC = 12987304.885155883,
+             CRITERE = 'RELATIF',
+             PRECISION = 0.01,
+             REFERENCE='ANALYTIQUE',)
+           )
+
+# On passe au calcul avec NORDRE PLUS PETIT AFIN DE S'ASSURER QUE L ON CONVERGE VERS LA SOLUTION DE REFERENCE
+NORDR1 = 15
+
+
+INST2=DEFI_LIST_REEL(DEBUT=0.0,
+                     INTERVALLE=(
+                      _F( JUSQU_A=T1,NOMBRE=NORDR1,),
+                             ),);
+U1=STAT_NON_LINE(MODELE=MODELE,
+                 CARA_ELEM=ORIREP,
+                 CHAM_MATER=CHMAT0,
+                 EXCIT=(
+                        _F(CHARGE=CLFMEC,),
+                        _F(CHARGE=PRHAUT,),
+                        _F(CHARGE=CLFT,FONC_MULT = EV_THER,),),
+                 SCHEMA_THM=_F(PARM_THETA=1.,),
+                 COMPORTEMENT=_F(RELATION='KIT_THM',
+                              RELATION_KIT=('ELAS','LIQU_SATU','HYDR_UTIL'),),
+                 INCREMENT=_F(LIST_INST=INST2,
+                              INST_FIN=T1,
+                                ),
+                 ETAT_INIT =_F(SIGM=SIGINIT,DEPL=DDL_INIT),
+                 NEWTON=_F(MATRICE='TANGENTE',
+                           REAC_ITER=1,),
+                 CONVERGENCE=_F(ITER_GLOB_MAXI=50,),
+                 ARCHIVAGE  = _F( LIST_INST  = INST2),
+                       );
+TEST_RESU(
+           RESU=_F(  RESULTAT = U1,
+             NUME_ORDRE = NORDR1,
+             NOM_CHAM = 'DEPL',
+             NOM_CMP = 'PRE1',
+             NOEUD = 'N1',
+             VALE_REFE = PREF,
+             VALE_CALC = 12980692.393709268,
+             CRITERE = 'RELATIF',
+             PRECISION = 0.01,
+                  REFERENCE='ANALYTIQUE',)
+           )
+TEST_RESU(
+           RESU=_F(  RESULTAT = U1 ,
+             NUME_ORDRE = NORDR1,
+             NOM_CHAM = 'DEPL',
+             NOM_CMP = 'PRE1',
+             NOEUD = 'N2',
+             VALE_REFE = PREF,
+             VALE_CALC =  12987695.947907034,
+             CRITERE = 'RELATIF',
+             PRECISION = 0.01,
+             REFERENCE='ANALYTIQUE',)
+           )
+FIN();

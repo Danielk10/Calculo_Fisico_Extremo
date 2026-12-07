@@ -1,0 +1,346 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+#                           POUTRE EN TRACTION-FLEXION
+#   SUR LA MOITIE DE SA LONGUEUR LA POUTRE EST MODELISEE AVEC
+#   DES CUBES A 20 NOEUDS
+#   SUR L'AUTRE MOITIE ELLE EST MODELISEE AVEC UNE POUTRE EULER
+#   L'ENCASTREMENT EST LUI-MEME MODELISE AVEC UN RACCORD POUTRE-3D
+#   ENTRE LA PARTIE MASSIVE ET LE NOEUD D'UNE POUTRE FICTIVE QUE
+#   L'ON A ENCASTRE
+###################################################################
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET'), DEBUG=_F(SDVERI='OUI'))
+
+MATER1=DEFI_MATERIAU(  ELAS=_F(  E = 200000.,   NU = 0.3,
+                                  RHO = 10000.) )
+
+MA0=LIRE_MAILLAGE(FORMAT='MED', )
+
+MA=CREA_MAILLAGE(MAILLAGE=MA0,
+    CREA_POI1=(
+        _F(NOM_GROUP_MA='C',   GROUP_NO='C', ),
+    ),
+)
+
+CHMAT=AFFE_MATERIAU(  MAILLAGE=MA,
+             AFFE=_F(  GROUP_MA = ('POU3D','AB',),    MATER = MATER1)  )
+
+
+MOD=AFFE_MODELE(  MAILLAGE=MA,AFFE=(
+             _F(  GROUP_MA = 'POU3D',
+                   MODELISATION = '3D',
+                   PHENOMENE = 'MECANIQUE'),
+             _F(  GROUP_MA = ('AB',),
+                   MODELISATION = 'POU_D_E',
+                   PHENOMENE = 'MECANIQUE'),
+             _F(  GROUP_MA = 'C',
+                   MODELISATION = 'DIS_TR',
+                   PHENOMENE = 'MECANIQUE'))
+                   )
+
+CELEM=AFFE_CARA_ELEM(   MODELE=MOD,
+               VERIF=( 'MAILLE',),
+               POUTRE=_F(  GROUP_MA = ('AB',), SECTION = 'RECTANGLE',
+                        CARA = ( 'HY',  'HZ', ),
+                        VALE = (  3.,    2.,   )),
+                DISCRET=(_F(  GROUP_MA = 'C',
+                          CARA = 'K_TR_D_N',
+                          VALE = (0., 0., 0.,
+                                  0., 0., 0., )),
+                         _F(  GROUP_MA = 'C',
+                          CARA = 'M_TR_D_N',
+                          VALE = (0., 0., 0.,
+                                  0., 0., 0.,
+                                  0., 0., 0., 0., )),)
+                                                        )
+
+CH=AFFE_CHAR_MECA(
+            MODELE=MOD,LIAISON_ELEM=(
+                 _F( OPTION = '3D_POU',
+                               GROUP_MA_1 = 'SU',
+                               GROUP_NO_2 = 'C'),
+#
+                 _F( OPTION = '3D_POU',
+                               GROUP_MA_1 = 'SF',
+                               GROUP_NO_2 = 'A')),
+#
+     DDL_IMPO=_F( GROUP_NO = 'C',  DX = 0., DY = 0., DZ = 0., DRX = 0.,
+                             DRY = 0., DRZ = 0.),
+#
+           FORCE_NODALE=_F( GROUP_NO = 'B',  FX = 10., MY = 2., MZ = 3.)
+                                       )
+
+#
+# CALCUL ELEMENTS FINIS RESOLUTION
+#
+
+MATRR=CALC_MATR_ELEM(    MODELE=MOD,
+                              CHARGE=CH,
+                              CHAM_MATER=CHMAT,
+                              CARA_ELEM=CELEM,
+                                  OPTION='RIGI_MECA' )
+
+
+
+MATRM=CALC_MATR_ELEM(    MODELE=MOD,
+                              CHARGE=CH,
+                              CHAM_MATER=CHMAT,
+                              CARA_ELEM=CELEM,
+                                  OPTION='MASS_MECA' )
+
+VEL=CALC_VECT_ELEM(    CHARGE=CH,
+                              OPTION='CHAR_MECA' )
+
+#
+# IMPRESSION DES VECTEURS ELEMENTAIRES DU VECT_ELEM VEL
+#
+
+
+NU=NUME_DDL(  MATR_RIGI=MATRR)
+
+MATASS=ASSE_MATRICE(    MATR_ELEM=MATRR,
+                              NUME_DDL=NU   )
+
+
+MATASM=ASSE_MATRICE(    MATR_ELEM=MATRM,
+                              NUME_DDL=NU   )
+
+MODES=CALC_MODES( MATR_RIGI=MATASS,
+                  MATR_MASS=MATASM,
+                  SOLVEUR=_F( METHODE='MUMPS' ),
+                 )
+
+
+RESU=MECA_STATIQUE(MODELE=MOD,  SOLVEUR=_F(METHODE='MUMPS'),
+                   CHAM_MATER=CHMAT,
+                   CARA_ELEM=CELEM,
+                   EXCIT=_F(CHARGE=CH,),
+                   );
+
+RESU=CALC_CHAMP(reuse=RESU,RESULTAT=RESU,GROUP_MA='POU3D',CONTRAINTE=('SIGM_ELNO'))
+
+
+TEST_RESU(RESU=(_F(NUME_ORDRE=1,
+                   RESULTAT=RESU,
+                   NOM_CHAM='DEPL',
+                   NOEUD='N1',
+                   NOM_CMP='DX',
+                   VALE_CALC=8.3333333299999996E-05,
+                   VALE_REFE=8.3333333299999996E-05,
+                   REFERENCE='ANALYTIQUE',
+                   CRITERE='RELATIF',
+                   ),
+                _F(NUME_ORDRE=1,
+                   RESULTAT=RESU,
+                   NOM_CHAM='DEPL',
+                   NOEUD='N1',
+                   NOM_CMP='DY',
+                   VALE_CALC=1.666666667E-4,
+                   VALE_REFE=1.666666667E-4,
+                   REFERENCE='ANALYTIQUE',
+                   CRITERE='RELATIF',
+                   ),
+                _F(NUME_ORDRE=1,
+                   RESULTAT=RESU,
+                   NOM_CHAM='DEPL',
+                   NOEUD='N1',
+                   NOM_CMP='DZ',
+                   VALE_CALC=-2.5E-4,
+                   VALE_REFE=-2.5E-4,
+                   REFERENCE='ANALYTIQUE',
+                   CRITERE='RELATIF',
+                   ),
+                _F(NUME_ORDRE=1,
+                   RESULTAT=RESU,
+                   NOM_CHAM='DEPL',
+                   NOEUD='N6',
+                   NOM_CMP='DX',
+                   VALE_CALC=-8.3333333333332999E-06,
+                   VALE_REFE=-8.3333333333332999E-06,
+                   REFERENCE='ANALYTIQUE',
+                   CRITERE='RELATIF',
+                   ),
+                _F(NUME_ORDRE=1,
+                   RESULTAT=RESU,
+                   NOM_CHAM='DEPL',
+                   NOEUD='N6',
+                   NOM_CMP='DY',
+                   VALE_CALC=4.0583333333333003E-05,
+                   VALE_REFE=4.0583333333333003E-05,
+                   REFERENCE='NON_DEFINI',
+                   CRITERE='RELATIF',
+                   ),
+                _F(NUME_ORDRE=1,
+                   RESULTAT=RESU,
+                   NOM_CHAM='DEPL',
+                   NOEUD='N6',
+                   NOM_CMP='DZ',
+                   VALE_CALC=-6.0875000000000002E-05,
+                   VALE_REFE=-6.0875000000000002E-05,
+                   REFERENCE='NON_DEFINI',
+                   CRITERE='RELATIF',
+                   ),
+                _F(NUME_ORDRE=1,
+                   RESULTAT=RESU,
+                   NOM_CHAM='SIGM_ELNO',
+                   NOEUD='N6',
+                   NOM_CMP='SIXX',
+                   VALE_CALC=-0.333333333,
+                   VALE_REFE=-0.333333333,
+                   REFERENCE='NON_DEFINI',
+                   CRITERE='RELATIF',
+                   MAILLE='M27',),
+                _F(NUME_ORDRE=1,
+                   RESULTAT=RESU,
+                   NOM_CHAM='SIGM_ELNO',
+                   NOEUD='N6',
+                   NOM_CMP='SIYY',
+                   VALE_CALC=0.0,
+                   VALE_REFE=0.0,
+                   REFERENCE='ANALYTIQUE',
+                   CRITERE='ABSOLU',
+                   MAILLE='M27',),
+                _F(NUME_ORDRE=1,
+                   RESULTAT=RESU,
+                   NOM_CHAM='SIGM_ELNO',
+                   NOEUD='N6',
+                   NOM_CMP='SIZZ',
+                   VALE_CALC=0.0,
+                   VALE_REFE=0.0,
+                   REFERENCE='ANALYTIQUE',
+                   CRITERE='ABSOLU',
+                   MAILLE='M27',),
+                _F(NUME_ORDRE=1,
+                   RESULTAT=RESU,
+                   NOM_CHAM='SIGM_ELNO',
+                   NOEUD='N6',
+                   NOM_CMP='SIXY',
+                   VALE_REFE=0.0,
+                   REFERENCE='ANALYTIQUE',
+                   VALE_CALC=0.0,
+                   CRITERE='ABSOLU',
+                   MAILLE='M27',),
+                _F(NUME_ORDRE=1,
+                   RESULTAT=RESU,
+                   NOM_CHAM='SIGM_ELNO',
+                   NOEUD='N6',
+                   NOM_CMP='SIXZ',
+                   VALE_CALC=0.0,
+                   VALE_REFE=0.0,
+                   REFERENCE='ANALYTIQUE',
+                   CRITERE='ABSOLU',
+                   MAILLE='M27',),
+                _F(NUME_ORDRE=1,
+                   RESULTAT=RESU,
+                   NOM_CHAM='SIGM_ELNO',
+                   NOEUD='N6',
+                   NOM_CMP='SIYZ',
+                   VALE_CALC=0.0,
+                   VALE_REFE=0.0,
+                   REFERENCE='ANALYTIQUE',
+                   CRITERE='ABSOLU',
+                   MAILLE='M27',),
+                _F(NUME_ORDRE=1,
+                   RESULTAT=RESU,
+                   NOM_CHAM='SIGM_ELNO',
+                   NOEUD='N25',
+                   NOM_CMP='SIXX',
+                   VALE_CALC=1.666666666667,
+                   CRITERE='RELATIF',
+                   MAILLE='M25',),
+                _F(NUME_ORDRE=1,
+                   RESULTAT=RESU,
+                   NOM_CHAM='SIGM_ELNO',
+                   NOEUD='N25',
+                   NOM_CMP='SIYY',
+                   VALE_CALC=0.0,
+                   VALE_REFE=0.0,
+                   REFERENCE='ANALYTIQUE',
+                   CRITERE='ABSOLU',
+                   MAILLE='M25',),
+                _F(NUME_ORDRE=1,
+                   RESULTAT=RESU,
+                   NOM_CHAM='SIGM_ELNO',
+                   NOEUD='N25',
+                   NOM_CMP='SIZZ',
+                   VALE_CALC=0.0,
+                   CRITERE='ABSOLU',
+                   MAILLE='M25',),
+                _F(NUME_ORDRE=1,
+                   RESULTAT=RESU,
+                   NOM_CHAM='SIGM_ELNO',
+                   NOEUD='N25',
+                   NOM_CMP='SIXY',
+                   VALE_REFE=0.0,
+                   REFERENCE='ANALYTIQUE',
+                   VALE_CALC=0.0,
+                   CRITERE='ABSOLU',
+                   MAILLE='M25',),
+                _F(NUME_ORDRE=1,
+                   RESULTAT=RESU,
+                   NOM_CHAM='SIGM_ELNO',
+                   NOEUD='N25',
+                   NOM_CMP='SIXZ',
+                   VALE_CALC=0.0,
+                   CRITERE='ABSOLU',
+                   MAILLE='M25',),
+                _F(NUME_ORDRE=1,
+                   RESULTAT=RESU,
+                   NOM_CHAM='SIGM_ELNO',
+                   NOEUD='N25',
+                   NOM_CMP='SIYZ',
+                   VALE_CALC=0.0,
+                   CRITERE='ABSOLU',
+                   MAILLE='M25',),
+                ),
+          )
+
+
+TEST_RESU(RESU=(_F(NUME_ORDRE=1,
+                   PARA='FREQ',
+                   RESULTAT=MODES,
+                   CRITERE='RELATIF',
+                   VALE_CALC=0.0141878007434,
+                   VALE_REFE=0.0144853,
+                   PRECISION=0.025,
+                   REFERENCE='ANALYTIQUE',
+                   ),
+                _F(NUME_ORDRE=5,
+                   PARA='FREQ',
+                   RESULTAT=MODES,
+                   CRITERE='RELATIF',
+                   VALE_CALC=0.106617508262,
+                   VALE_REFE=0.0905478,
+                   PRECISION=0.18,
+                   REFERENCE='ANALYTIQUE',
+                   ),
+                _F(NUME_ORDRE=9,
+                   PARA='FREQ',
+                   RESULTAT=MODES,
+                   CRITERE='RELATIF',
+                   VALE_CALC=0.24838988531278,
+                   VALE_REFE=0.24838988531278,
+                   REFERENCE='NON_DEFINI',
+                                      ),
+                ),
+          )
+
+FIN()
+#

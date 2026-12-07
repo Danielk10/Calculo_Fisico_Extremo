@@ -1,0 +1,130 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+from code_aster import AsterError
+from code_aster.Commands import *
+
+DEBUT(CODE=_F(
+              NIV_PUB_WEB='INTERNET',
+              ),
+      ERREUR=_F(ERREUR_F='EXCEPTION',))
+
+import re
+fmt_raison='-'*80+"""
+
+   Exception interceptee
+   Raison : %s
+
+"""+'-'*80+'\n'
+
+MA0 = LIRE_MAILLAGE(FORMAT='MED',)
+
+MA=CREA_MAILLAGE(MAILLAGE=MA0,
+                 HEXA20_27=_F(TOUT='OUI'),
+                 );
+
+MO=AFFE_MODELE(MAILLAGE=MA,
+               AFFE=_F(TOUT = 'OUI',
+                       PHENOMENE = 'MECANIQUE',
+                       MODELISATION = '3D'),)
+
+MA = MODI_MAILLAGE(reuse=MA,
+                   MAILLAGE=MA,
+                   ORIE_PEAU=_F(GROUP_MA_PEAU = ('C_TOP','C_BOT',),),
+                   )
+
+
+MAT=DEFI_MATERIAU(ELAS=_F(E = 200000.,
+                          NU = 0.3,),
+                  ECRO_LINE=_F(D_SIGM_EPSI = 2000.,
+                               SY = 10.,),
+                  )
+
+CHMAT=AFFE_MATERIAU(MAILLAGE=MA,
+                    AFFE=(_F(TOUT = 'OUI',  MATER = MAT,),),
+                    )
+
+CHBLO = AFFE_CHAR_MECA(MODELE=MO,
+                       DDL_IMPO=(_F(GROUP_MA =('F_TOP') ,DX=0, DY=0, ),
+                                 _F(GROUP_MA =('F_BOT') ,DX=0, DY=0, DZ=0.0),
+                                 ),
+                      )
+
+CHFORCE = AFFE_CHAR_MECA (MODELE=MO,
+                          FORCE_FACE = _F(GROUP_MA='F_TOP',
+                                          FZ=-1000.0,),);
+
+CHCO1=DEFI_CONTACT(MODELE        = MO,
+                  FORMULATION    = 'CONTINUE',
+                  ALGO_RESO_GEOM = 'POINT_FIXE',
+                  REAC_GEOM      = 'SANS',
+                  ALGO_RESO_CONT = 'POINT_FIXE',
+                  ZONE=(
+                        _F(
+                          GROUP_MA_MAIT = 'C_TOP',
+                          GROUP_MA_ESCL = 'C_BOT',
+                          CONTACT_INIT  = 'INTERPENETRE',
+                         ),
+                       ),
+                  )
+
+LIST=DEFI_LIST_REEL(DEBUT=0.,
+                    INTERVALLE=_F(JUSQU_A = 1.,NOMBRE = 1)
+                    )
+
+DEFLIST = DEFI_LIST_INST(DEFI_LIST=_F(LIST_INST=LIST,),
+                         ECHEC=_F(SUBD_NIVEAU=2),);
+
+RAMPE = DEFI_FONCTION (NOM_PARA='INST',
+                       VALE=(0,0,1,1,),);
+
+is_ok = 0
+try :
+   SOL1 = STAT_NON_LINE(INFO=1,
+                        MODELE=MO,
+                        CHAM_MATER=CHMAT,
+                        EXCIT=(_F(CHARGE = CHBLO),
+                               _F(CHARGE = CHFORCE,FONC_MULT=RAMPE,),
+                              ),
+                        NEWTON=_F(REAC_ITER=1,),
+                        CONTACT = CHCO1,
+                        COMPORTEMENT = _F(RELATION = 'VMIS_ISOT_LINE'),
+                        INCREMENT = _F(LIST_INST = DEFLIST,),
+                        CONVERGENCE = _F(ITER_GLOB_MAXI=2,),
+                        )
+except AsterError as err:
+   print(fmt_raison % str(err))
+   # on verifie que l'erreur fatale est bien celle que l'on attendait :
+   if err.id_message == "MECANONLINE9_7":
+      is_ok = 1
+
+# TEST_RESU
+TAB1=CREA_TABLE(LISTE=(_F(PARA='TEST',TYPE_K='K8',LISTE_K='VALEUR  '),
+                       _F(PARA='BOOLEEN',LISTE_I=is_ok)))
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           VALE_CALC_I=1,
+           VALE_REFE_I=1,
+           NOM_PARA='BOOLEEN',
+           TABLE=TAB1,
+           FILTRE=_F(NOM_PARA='TEST',
+                     VALE_K='VALEUR  ',),
+           )
+
+FIN()

@@ -1,0 +1,362 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+# person_in_charge: marina.bottoni at edf.fr
+#
+# CAS-TEST DE REFERENCE : SSNV163A
+#
+#=====================================================================
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET'),DEBUG=_F(SDVERI='NON'))
+# SDVERI='NON' car la verification est trop couteuse en CPU
+
+MA=LIRE_MAILLAGE(FORMAT="ASTER",);
+
+import numpy as N
+
+epsi=1.E-10
+
+TREF = 0.
+
+T0 = TREF
+Tmax = 500.
+
+tmax =1.
+
+NCAL = 20
+
+ZERO =DEFI_CONSTANTE(VALE=0.);
+
+UN =DEFI_CONSTANTE(VALE=1.0);
+
+compor='BETON_UMLV'
+
+Nbvari=21
+
+#compor='ELAS'
+
+#Nbvari=0
+
+YOUN=DEFI_FONCTION(NOM_PARA='TEMP',VALE=(  0., 11000.,
+                                         500., 31000.,
+                                           ),);
+
+ALPH=DEFI_FONCTION(NOM_PARA='TEMP',VALE=(  0., 1.0e-04,
+                                         500., 2.0e-04,
+                                           ),);
+
+FONC1=DEFI_FONCTION( NOM_PARA='SECH',
+                     PROL_DROITE='LINEAIRE',
+                     PROL_GAUCHE='LINEAIRE',
+                     VALE=(0.0, 0.0, 1.0, 1.0,)
+                   )
+
+MATER=DEFI_MATERIAU(ELAS_FO=_F(E=YOUN,
+                               NU=ZERO,
+                               TEMP_DEF_ALPHA=TREF,
+                               ALPHA=ALPH,
+                               FONC_DESORP = FONC1),
+                     BETON_UMLV =_F( K_RS   = 2.0E+5,
+                                        ETA_RS = 4.0E+10,
+                                        K_IS   = 5.0E+4,
+                                        ETA_IS = 1.0E+11,
+                                        K_RD   = 5.0E+4,
+                                        ETA_RD = 1.0E+10,
+                                        ETA_ID = 1.0e+11,
+                                      ),
+                 );
+
+MOMECA=AFFE_MODELE(MAILLAGE=MA,
+                   AFFE=_F(TOUT='OUI',
+                           PHENOMENE='MECANIQUE',
+                           MODELISATION='D_PLAN',),);
+
+
+L_INST=DEFI_LIST_REEL(DEBUT=0.0,
+                      INTERVALLE=(_F(JUSQU_A=1,
+                                     NOMBRE=NCAL,),
+                                     ),);
+
+TIMP=DEFI_FONCTION(
+                      NOM_PARA='INST',  NOM_RESU='TEMP',
+                       VALE=(  0. , TREF, 1. , 500.)
+                        )
+
+
+CHP_TEMP=CREA_CHAMP(TYPE_CHAM='NOEU_TEMP_F',
+                    OPERATION='AFFE',
+                    MAILLAGE=MA,
+                    AFFE=_F(TOUT='OUI',
+                            NOM_CMP='TEMP',
+                            VALE_F=TIMP,),);
+
+RTEMP=CREA_RESU(OPERATION='AFFE',
+                TYPE_RESU='EVOL_THER',
+                NOM_CHAM='TEMP',
+                AFFE=_F(CHAM_GD=CHP_TEMP,
+                        LIST_INST=L_INST,),);
+
+
+
+SECH=CREA_CHAMP( OPERATION='AFFE', TYPE_CHAM='NOEU_TEMP_R', MAILLAGE=MA,
+                        AFFE=_F( TOUT = 'OUI',
+                              NOM_CMP = 'TEMP',
+                              VALE = 0.))
+
+CHMTH=AFFE_MATERIAU(MAILLAGE=MA,
+                      AFFE=_F(TOUT='OUI',
+                              MATER=MATER,),
+                   AFFE_VARC=(_F(TOUT     = 'OUI',
+                                 CHAM_GD = SECH,
+                                 NOM_VARC = 'SECH',
+                                 VALE_REF =  0.),
+                              _F(NOM_VARC = 'TEMP',
+                                 VALE_REF =  TREF,
+                                 TOUT     = 'OUI',
+                                 EVOL     =  RTEMP,
+                                 NOM_CHAM = 'TEMP',)),);
+
+
+LIAISON1=AFFE_CHAR_MECA(MODELE=MOMECA,
+                       DDL_IMPO=(
+                                  _F(NOEUD=('N1','N2','N3','N4'),
+                                     DX=0.0),
+                                  _F(NOEUD=('N1','N2',),
+                                     DY=0.0,),
+                                    ),);
+
+LIAISON=AFFE_CHAR_MECA(MODELE=MOMECA,
+                       DDL_IMPO=(
+                                  _F(NOEUD=('N1','N2','N3','N4'),
+                                     DX=0.0),
+                                  _F(NOEUD=('N1','N2','N3','N4'),
+                                     DY=0.0,),
+                                    ),);
+
+U=STAT_NON_LINE(MODELE=MOMECA,
+                CHAM_MATER=CHMTH,
+                EXCIT=(_F(CHARGE=LIAISON1,),
+                    ),
+                COMPORTEMENT=_F(RELATION  = compor),
+                INCREMENT=_F(LIST_INST=L_INST,),
+                NEWTON=_F(REAC_INCR=1,
+                          REAC_ITER=1,),
+                          );
+
+
+U=CALC_CHAMP(reuse=U,RESULTAT=U,CRITERES=('SIEQ_ELNO'),VARI_INTERNE=('VARI_ELNO'))
+
+
+#IMPR_RESU(FORMAT="RESULTAT",RESU=_F(RESULTAT=U,NOM_CHAM='SIEQ_ELNO',MAILLE='M1',NOEUD='N1',NOM_CMP=('VMIS','TRSIG')))
+
+Vmis=POST_RELEVE_T(ACTION=_F(INTITULE='VMIS_N1',
+                                NOEUD='N1',
+                                MAILLE = 'M1',
+                                RESULTAT=U,
+                                NOM_CHAM='SIEQ_ELNO',
+                                TOUT_CMP='OUI',
+                                OPERATION='EXTRACTION',),);
+
+IMPR_TABLE(TABLE=Vmis)
+
+
+
+MATER     = [None]*NCAL
+CHMTH     = [None]*NCAL
+CHRGE     = [None]*NCAL
+RESU      = [None]*NCAL
+SVMIS     = [None]*NCAL
+STRAC     = [None]*NCAL
+VARN3     = [None]*NCAL
+
+time = 0.
+
+
+for i in range(NCAL):
+
+          timem = time
+
+          time = timem + tmax/NCAL
+
+          Ti = T0 + time/tmax * (Tmax - T0)
+
+          Tm = T0 + timem/tmax * (Tmax - T0)
+
+          # deformation mecanique imposee correspondant a la deformation thermique du premier calcul
+
+          epsimp =DEFI_CONSTANTE(VALE=-ALPH(Ti)*(Ti - TREF));
+
+          print('i=',i, ' instant=', time, ' Temperature=',Ti)
+
+          # variation des coef du comportement avec la temperature
+          # correction eventuelle des valeurs initiales du temps ti
+
+          Ei=DEFI_CONSTANTE(VALE=YOUN(Ti))
+
+          MATER[i]=DEFI_MATERIAU(#ELAS=_F(E=YOUN(Ti),
+                                 #        NU=0.,
+                                 #        ALPHA=0.,
+                                 #        # FONC_DESORP = FONC1(Ti)
+                                  #      ),
+                     ELAS_FO=_F(E=Ei,
+                                NU=ZERO,
+                                TEMP_DEF_ALPHA=0.,
+                                ALPHA=ZERO,
+                                FONC_DESORP = FONC1),
+                     BETON_UMLV =_F( K_RS   = 2.0E+5,
+                                        ETA_RS = 4.0E+10,
+                                        K_IS   = 5.0E+4,
+                                        ETA_IS = 1.0E+11,
+                                        K_RD   = 5.0E+4,
+                                        ETA_RD = 1.0E+10,
+                                        ETA_ID = 1.0e+11,
+                                      ),
+                 );
+
+
+          listinst = DEFI_LIST_REEL(DEBUT=timem,
+                      INTERVALLE=(_F(JUSQU_A=time,NOMBRE=1,),),);
+
+          CHMTH[i]=AFFE_MATERIAU(MAILLAGE=MA,
+                      AFFE=_F(TOUT='OUI',
+                              MATER=MATER[i],),
+                   AFFE_VARC=(_F(TOUT     = 'OUI',
+                                 CHAM_GD =  SECH,
+                                 NOM_VARC = 'SECH',
+                                 VALE_REF =  0.),
+                              _F(NOM_VARC = 'TEMP',
+                                 VALE_REF =  TREF,
+                                 TOUT     = 'OUI',
+                                 EVOL     =  RTEMP,
+                                 NOM_CHAM = 'TEMP',)),);
+
+          LIAISON2=AFFE_CHAR_MECA(MODELE=MOMECA,
+                       DDL_IMPO=(
+                                  _F(NOEUD=('N1','N4'),
+                                     DX=0.0),
+                                  _F(NOEUD=('N1','N2'),
+                                     DY=0.0,),
+                                    ),);
+
+          CHRGE[i]=AFFE_CHAR_MECA_F(MODELE=MOMECA,
+                       DDL_IMPO=(_F(NOEUD=('N2','N3'),
+                                    DX=epsimp,),),);
+
+
+          if i == 0 :
+
+              RESU[i]=STAT_NON_LINE(MODELE=MOMECA,
+                                 CHAM_MATER=CHMTH[i],
+                                 EXCIT=(_F(CHARGE=CHRGE[i]),
+                                        _F(CHARGE=LIAISON2),),
+                                 COMPORTEMENT=_F(RELATION     = compor,),
+                                 INCREMENT=_F(LIST_INST=listinst,),
+                                 NEWTON=_F(REAC_INCR=1,
+                                 REAC_ITER=1,),
+                                 );
+          else :
+
+              NOR = FORMULE(VALE='YOUN(Ti)/YOUN(Tm)*SIXX',
+                            YOUN=YOUN,
+                            Ti=Ti,
+                            Tm=Tm,
+                            NOM_PARA='SIXX',)
+
+              SIG1=CREA_CHAMP(OPERATION='AFFE', TYPE_CHAM='ELGA_NEUT_F',
+                              MODELE=MOMECA,  PROL_ZERO='OUI',   INFO=1,
+                              AFFE=_F( TOUT = 'OUI', NOM_CMP = ('X1'),
+                                          VALE_F  = (NOR)))
+
+              SIG2=CREA_CHAMP(OPERATION='EVAL', TYPE_CHAM='ELGA_NEUT_R', INFO=1,
+                              CHAM_F=SIG1,  CHAM_PARA=SM   )
+
+              SM1  =CREA_CHAMP(OPERATION='ASSE', TYPE_CHAM='ELGA_SIEF_R',
+                                MODELE=MOMECA,  PROL_ZERO='OUI',
+                                ASSE=_F( TOUT = 'OUI',   CHAM_GD = SIG2,
+                                NOM_CMP = ('X1',  ),
+                                NOM_CMP_RESU = ('SIXX')))
+
+          # recuperation des valeurs initiales du futur pas de temps dans la table resultat
+
+              RESU[i]=STAT_NON_LINE(MODELE=MOMECA,
+                             CHAM_MATER=CHMTH[i],
+                             EXCIT=(_F(CHARGE=CHRGE[i]),_F(CHARGE=LIAISON2),),
+                             ETAT_INIT = _F(DEPL=EM, SIGM= SM1, VARI = VM),
+                             COMPORTEMENT=_F(RELATION     = compor,),
+                             INCREMENT=_F(LIST_INST=listinst,),
+                             NEWTON=_F(REAC_INCR=1,
+                             REAC_ITER=1,),
+                            );
+
+              DETRUIRE(NOM =EM);
+              DETRUIRE(NOM =SM);
+              DETRUIRE(NOM =VM);
+              DETRUIRE(NOM =NOR);
+              DETRUIRE(NOM =SIG1);
+              DETRUIRE(NOM =SIG2);
+              DETRUIRE(NOM =SM1);
+
+          RESU[i]=CALC_CHAMP(reuse=RESU[i],RESULTAT=RESU[i],CRITERES=('SIEQ_ELNO'),CONTRAINTE=('SIGM_ELNO'))
+
+
+          #IMPR_RESU(FORMAT="RESULTAT",RESU=_F(RESULTAT=RESU[i],NOM_CHAM='SIEQ_ELNO',MAILLE='M1',NOEUD='N1',NOM_CMP=('VMIS','TRSIG')))
+
+
+          EM  = CREA_CHAMP(  TYPE_CHAM = 'NOEU_DEPL_R',
+                               OPERATION = 'EXTR',
+                               RESULTAT  = RESU[i],
+                               NOM_CHAM  = 'DEPL',
+                               NUME_ORDRE = 1)
+
+          SM  = CREA_CHAMP(  TYPE_CHAM = 'ELGA_SIEF_R',
+                               OPERATION = 'EXTR',
+                               RESULTAT  = RESU[i],
+                               NOM_CHAM  = 'SIEF_ELGA',
+                               NUME_ORDRE = 1)
+
+          VM = CREA_CHAMP(TYPE_CHAM='ELGA_VARI_R',
+                           OPERATION='EXTR',
+                           RESULTAT=RESU[i],
+                           NOM_CHAM='VARI_ELGA',
+                           NUME_ORDRE=1,  );
+
+          DETRUIRE(NOM =epsimp);
+          DETRUIRE(NOM =Ei);
+          DETRUIRE(NOM =listinst);
+          DETRUIRE(NOM =CHRGE[i]);
+          DETRUIRE(NOM =LIAISON2);
+
+          SVMIS[i]=POST_RELEVE_T(ACTION=_F(INTITULE='VMIS_N1',
+                                NOEUD='N1',
+                                MAILLE = 'M1',
+                                RESULTAT=RESU[i],
+                                NOM_CHAM='SIEQ_ELNO',
+                                NOM_CMP='PRIN_1',
+                                OPERATION='EXTRACTION',),);
+          IMPR_TABLE(TABLE=SVMIS[i])
+
+          TEST_TABLE(TABLE=SVMIS[i],
+                     NOM_PARA='PRIN_1',
+                     VALE_CALC=Vmis['PRIN_1',i+2],
+                     VALE_REFE=Vmis['PRIN_1',i+2],
+                     FILTRE=_F(NOM_PARA='INST',VALE=time),
+                     REFERENCE='AUTRE_ASTER',);
+
+
+FIN();

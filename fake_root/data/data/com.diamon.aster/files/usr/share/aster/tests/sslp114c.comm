@@ -1,0 +1,419 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+# sslp114a.para=tps_job 120 mem_job 512Mo mem_aster 50 ncpus 1 liste_test S
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET'),DEBUG=_F(SDVERI='OUI'),);
+
+import math;
+
+#
+# DEFINITION DU MATERIAU
+E   = 1.E5;
+nu  = 0.;
+ACIER=DEFI_MATERIAU(ELAS=_F(E=E,NU=nu),);
+
+#facteurs intensite de contrainte
+KI=1.;
+KII=0.;
+
+MAIL=LIRE_MAILLAGE(FORMAT='MED',VERI_MAIL=_F(VERIF='OUI'));
+
+MAIL=DEFI_GROUP(reuse =MAIL,
+                MAILLAGE=MAIL,
+                CREA_GROUP_MA=(_F(NOM='TEST_0',OPTION='SPHERE',POINT=(0.,0.),RAYON=0.5),
+                               _F(NOM='TEST_1',OPTION='SPHERE',POINT=(0.,1.),RAYON=0.5),
+                               _F(NOM='TEST_2',OPTION='SPHERE',POINT=(1.,1.),RAYON=0.5),
+                               _F(NOM='TEST_3',OPTION='SPHERE',POINT=(1.,0.),RAYON=0.5),
+                                   ),
+                );
+
+MODELEIN=AFFE_MODELE(MAILLAGE=MAIL,
+                     AFFE=_F(GROUP_MA=('SURF','LIG1','LIG2','LIG3','LIG4','TEST_0','TEST_1','TEST_2','TEST_3'),
+                            PHENOMENE='MECANIQUE',
+                            MODELISATION='D_PLAN'
+                            ),
+#                    INFO=2,
+                     );
+
+MAIL=MODI_MAILLAGE(reuse =MAIL,
+                   MAILLAGE=MAIL,
+                   ORIE_PEAU=(_F(GROUP_MA_PEAU=('LIG1','LIG2','LIG3','LIG4'),),),
+                   INFO=2,
+                       );
+
+#ANGLE INCLINAISON :: -135 (degres) < alpha < 135 (degres)
+#Pour un tour complet voir conditions limites
+#BOUCLE SUR DES ANGLES QUELCONQUES
+pas=30
+alphamin=0
+alphamax=121
+alphaREF = list(range(alphamin,alphamax,pas))
+alpha=[None]*len(alphaREF);
+for J in range(len(alphaREF)):
+   alpha[J]=alphaREF[J]*math.pi/180.
+
+#Definition exhaustive des champs et concepts
+FISS=[None]*len(alphaREF);
+MODELK=[None]*len(alphaREF);
+CHMA=[None]*len(alphaREF);
+U1=[None]*len(alphaREF);
+U2=[None]*len(alphaREF);
+FXX=[None]*len(alphaREF);
+FXY=[None]*len(alphaREF);
+FYX=[None]*len(alphaREF);
+FYY=[None]*len(alphaREF);
+FXXF=[None]*len(alphaREF);
+FXYF=[None]*len(alphaREF);
+FYXF=[None]*len(alphaREF);
+FYXF=[None]*len(alphaREF);
+FYYF=[None]*len(alphaREF);
+CH2=[None]*len(alphaREF);
+CH2B=[None]*len(alphaREF);
+UTOT=[None]*len(alphaREF);
+CH_G=[None]*len(alphaREF);
+DEPL=[None]*len(alphaREF);
+CH_AF=[None]*len(alphaREF);
+CH_GEO=[None]*len(alphaREF);
+CH_EV=[None]*len(alphaREF);
+Uana=[None]*len(alphaREF);
+DIFF=[None]*len(alphaREF);
+tab_du=[None]*len(alphaREF);
+tab_u=[None]*len(alphaREF);
+
+#Definition des fonctions globales :: alpha passe en argument, cela evite une ambiguite dans le calcul
+def r(X,Y) :
+    return ((X-0.5)**2+(Y-0.5)**2)**0.5
+
+def theta(X,Y,alphain) :
+    if X==0.5 :
+        if Y==0.5 :
+             theta0=0.
+        else :
+             theta0=math.atan2((Y-0.5),(X-0.5))
+    else :
+        theta0=math.atan2((Y-0.5),(X-0.5))
+#la rotation de la fissure propage une discontinuite angulaire!!!
+    if abs(alphain)>0 :
+        if alphain<0 :
+           if theta0>(math.pi+alphain) :
+              return theta0-alphain-2*math.pi
+           else :
+              return theta0-alphain
+        else :
+           if theta0<(-math.pi+alphain) :
+              return theta0-alphain+2*math.pi
+           else :
+              return theta0-alphain
+    else :
+        return theta0
+
+def cos1(X,Y,alphain) :
+    return math.cos(theta(X,Y,alphain))
+
+def sin1(X,Y,alphain) :
+    return math.sin(theta(X,Y,alphain))
+
+def cos12(X,Y,alphain) :
+    return math.cos(theta(X,Y,alphain)/2.)
+
+def sin12(X,Y,alphain) :
+    return math.sin(theta(X,Y,alphain)/2.)
+
+def cos32(X,Y,alphain) :
+    return math.cos(3*theta(X,Y,alphain)/2)
+
+def sin32(X,Y,alphain) :
+    return math.sin(3*theta(X,Y,alphain)/2)
+
+#CHAMP DE DEPLACEMENT ANALYTIQUE ::
+def Ux(X,Y,alph) :
+    global KI,E,nu
+    return KI*(1+nu)/E*((r(X,Y)/(2*math.pi))**0.5)*cos12(X,Y,alph)*(3-4*nu-cos1(X,Y,alph))
+
+def Uy(X,Y,alphain) :
+    global KI,E,nu
+    return KI*(1+nu)/E*((r(X,Y)/(2*math.pi))**0.5)*sin12(X,Y,alphain)*(3-4*nu-cos1(X,Y,alphain))
+
+#Rotation du champ de DEPL
+def Vx(X,Y,alphain) :
+    return Ux(X,Y,alphain)*math.cos(alphain)-Uy(X,Y,alphain)*math.sin(alphain)
+
+def Vy(X,Y,alphain) :
+    return Ux(X,Y,alphain)*math.sin(alphain)+Uy(X,Y,alphain)*math.cos(alphain)
+
+#TENSEUR DES CONTRAINTES ANALYTIQUE ::
+def SIGMA(X,Y,IND,alphain) :
+   SIGMAREF = [None]*3
+#  utilisation directe du tenseur analytique
+   rxy=r(X,Y)
+   SIGMAREF[0]=KI/math.sqrt(2.*math.pi*rxy)*cos12(X,Y,alphain)*(1.-sin12(X,Y,alphain)*sin32(X,Y,alphain))
+   SIGMAREF[1]=KI/math.sqrt(2.*math.pi*rxy)*cos12(X,Y,alphain)*(1.+sin12(X,Y,alphain)*sin32(X,Y,alphain))
+   SIGMAREF[2]=KI/math.sqrt(2.*math.pi*rxy)*sin12(X,Y,alphain)*cos12(X,Y,alphain)*cos32(X,Y,alphain)
+
+#COPIE DE SIGMAREF :: WARNING :: TMP=SIGMAREF UTILISE UN POINTEUR ET NE COPIE PAS LES DONNEES ==> CARTON MEMOIRE DRAMATIQUE
+   TMP=[None]*3
+   for I in range(3) :
+       TMP[I]=SIGMAREF[I]
+
+#Rotation du tenseur
+   cosa = math.cos(alphain)
+   sina = math.sin(alphain)
+   cos2a= math.cos(2*alphain)
+   sin2a= math.sin(2*alphain)
+   SIGMAREF[0]=(cosa**2)*TMP[0]-sin2a*TMP[2]+(sina**2)*TMP[1]
+   SIGMAREF[1]=(sina**2)*TMP[0]+sin2a*TMP[2]+(cosa**2)*TMP[1]
+   SIGMAREF[2]=-0.5*sin2a*(-TMP[0]+TMP[1])+cos2a*TMP[2]
+
+   return SIGMAREF[IND]
+
+
+#Definition des valeurs de reference pour les test de non-regression
+KI_nr       =[1.0002049322623,       1.0005141265239,      1.0005946376722,     1.0003110931219,     1.0001863985313]
+KII_nr      =[-0.000100744789896,  -2.490486311541E-05, -0.000104470391621,  4.70073193194E-05, 5.0338406555762E-05]
+G_nr        =[1.0004107321538E-05,   1.0010359346847E-05,  1.001197139057E-05,  1.0006232198911E-05, 1.0003736807391E-05]
+NormeL2_U_nr=[6.8327757468908E-10,   2.0922443805192E-10,  1.7515254905471E-10, 3.7275133574112E-10, 4.5174925537613E-10]
+
+#DEBUT BOUCLE ANGLES
+for K in range(len(alphaREF)):
+
+# LONGUEUR DE LA FISSURE
+   A= 0.5/max(abs(math.cos(alpha[K])),abs(math.sin(alpha[K])));
+
+#Pour utiliser sereinement la TAN :
+#Diviser quand TAN tend vers l'infini, multiplier quand TAN tend vers 0 !
+   if abs(alpha[K])<45*math.pi/180. :
+      PFONDX=-1.5
+      PFONDY=0.5-2*math.tan(alpha[K])
+   else :
+      if alpha[K]<0 :
+         PFONDX=0.5+2/math.tan(alpha[K])
+         PFONDY=2.5
+      if alpha[K]>0 :
+         PFONDX=0.5-2/math.tan(alpha[K])
+         PFONDY=-1.5
+
+   FISS[K]=DEFI_FISS_XFEM(MAILLAGE=MAIL,
+                          DEFI_FISS=_F(
+                                 FORM_FISS  = 'SEGMENT',
+                                 PFON_ORIG  = (0.5 , 0.5,0.),
+                                 PFON_EXTR  = ( PFONDX, PFONDY,0.),
+                                 ),
+                          TYPE_ENRI_FOND='GEOMETRIQUE',
+                          RAYON_ENRI=0.2*A,
+#                         TYPE_ENRI_FOND='TOPOLOGIQUE',
+                          );
+
+   MODELK[K]=MODI_MODELE_XFEM(MODELE_IN=MODELEIN,FISSURE=FISS[K]);
+
+   CHMA[K]=AFFE_MATERIAU(MAILLAGE=MAIL,
+                   MODELE=MODELK[K],
+                   AFFE=_F(TOUT = 'OUI',MATER=ACIER),
+                   );
+#PROGRAMMATION : IL FAUT FORCER PYTHON A EVALUER K EN GLOBAL LORS DE L APPEL DE L OPERATEUR FORMULE ! => EN LOCAL K A UNE VALEUR QUELCONQUE
+#EN SEQUENTIEL : PAS DE PB CAR K PREND UNE VALEUR A LA FOIS
+#EN PARALLELE : IL Y A CARTON
+   U1[K]=FORMULE(NOM_PARA=('X','Y',),VALE='Vx(X,Y,'+str(alpha[K])+')', Vx=Vx)
+   U2[K]=FORMULE(NOM_PARA=('X','Y',),VALE='Vy(X,Y,'+str(alpha[K])+')', Vy=Vy)
+
+#Calcul des densites de force suivant les normales ex,ey,-ex,-ey
+   FXX[K]=FORMULE(NOM_PARA=('X','Y',),VALE='SIGMA(X,Y,0,'+str(alpha[K])+')',
+                  SIGMA=SIGMA)
+   FXY[K]=FORMULE(NOM_PARA=('X','Y',),VALE='SIGMA(X,Y,2,'+str(alpha[K])+')',
+                  SIGMA=SIGMA)
+
+   FYX[K]=FORMULE(NOM_PARA=('X','Y',),VALE='SIGMA(X,Y,2,'+str(alpha[K])+')',
+                  SIGMA=SIGMA)
+   FYY[K]=FORMULE(NOM_PARA=('X','Y',),VALE='SIGMA(X,Y,1,'+str(alpha[K])+')',
+                  SIGMA=SIGMA)
+
+   FXXF[K]=FORMULE(NOM_PARA=('X','Y',),VALE='-SIGMA(X,Y,0,'+str(alpha[K])+')',
+                   SIGMA=SIGMA)
+   FXYF[K]=FORMULE(NOM_PARA=('X','Y',),VALE='-SIGMA(X,Y,2,'+str(alpha[K])+')',
+                   SIGMA=SIGMA)
+
+   FYXF[K]=FORMULE(NOM_PARA=('X','Y',),VALE='-SIGMA(X,Y,2,'+str(alpha[K])+')',
+                   SIGMA=SIGMA)
+   FYYF[K]=FORMULE(NOM_PARA=('X','Y',),VALE='-SIGMA(X,Y,1,'+str(alpha[K])+')',
+                   SIGMA=SIGMA)
+
+#Conditions limites: Diriclet + Neumann
+#Neumann => fissure
+#Dirichlet => modes rigides
+
+#Combinaison 1 : Dirichletx3+Neumannx1 : A eviter si |alpha[K]| > 45
+   CH2[K]=AFFE_CHAR_MECA_F(MODELE=MODELK[K],
+                           DDL_IMPO=_F(GROUP_MA=('LIG1','LIG2','LIG3'),DX=U1[K],DY=U2[K],),
+                           FORCE_CONTOUR=(_F(GROUP_MA=('LIG4'),FX=FXXF[K],FY=FXYF[K]),),
+                          );
+
+#Combinaison 2 : Dirichletx1+Neumannx3
+   CH2B[K]=AFFE_CHAR_MECA_F(MODELE=MODELK[K],
+                            DDL_IMPO=_F(GROUP_MA=('LIG2'),DX=U1[K],DY=U2[K],),
+                            FORCE_CONTOUR=(_F(GROUP_MA=('LIG3'),FX=FYX[K],FY=FYY[K]),
+                                           _F(GROUP_MA=('LIG4'),FX=FXXF[K],FY=FXYF[K]),
+                                           _F(GROUP_MA=('LIG1'),FX=FYXF[K],FY=FYYF[K]),
+                                          ),
+                             );
+
+   UTOT[K]=MECA_STATIQUE(MODELE=MODELK[K],
+                         CHAM_MATER=CHMA[K],
+                         EXCIT=(
+                                _F(CHARGE=CH2B[K]),
+                               ),
+                         SOLVEUR=_F(RENUM='METIS',
+                                    METHODE='MUMPS',
+                                    RESI_RELA=1.E-3,
+                                    PCENT_PIVOT=100,
+                                    ),
+                         );
+
+   CH_G[K]=CALC_G_XFEM(RESULTAT=UTOT[K],
+            OPTION='CALC_K_G',
+            THETA=_F(FISSURE=FISS[K],),
+            INFO=2);
+
+#CHAMP DEPL :: calcul ERREUR SUR TEST_NO
+   DEPL[K] = CREA_CHAMP (OPERATION='EXTR',
+                         NOM_CHAM = 'DEPL',
+                         TYPE_CHAM = 'NOEU_DEPL_R',
+                         RESULTAT = UTOT[K],
+                         NUME_ORDRE=1,
+                        );
+
+   CH_AF[K]=CREA_CHAMP(OPERATION='AFFE',
+                 TYPE_CHAM='NOEU_NEUT_F',
+                 MAILLAGE=MAIL,
+                 AFFE=(_F( TOUT='OUI', NOM_CMP = 'X1', VALE_F = U1[K]),
+                       _F( TOUT='OUI', NOM_CMP = 'X2', VALE_F = U2[K]),
+                      )
+                );
+
+   CH_GEO[K]=CREA_CHAMP(OPERATION='EXTR', TYPE_CHAM='NOEU_GEOM_R',
+                NOM_CHAM='GEOMETRIE', MAILLAGE=MAIL, INFO=1);
+
+   CH_EV[K]=CREA_CHAMP(OPERATION='EVAL',
+                 TYPE_CHAM='NOEU_NEUT_R',
+                 CHAM_F=CH_AF[K],
+                 CHAM_PARA=CH_GEO[K]);
+
+   Uana[K]=CREA_CHAMP(OPERATION='ASSE',
+                TYPE_CHAM='NOEU_DEPL_R',
+                MAILLAGE=MAIL,
+                ASSE=(_F(TOUT='OUI',
+                         CHAM_GD = CH_EV[K],
+                         NOM_CMP = 'X1',
+                         NOM_CMP_RESU = 'DX',),
+                      _F(TOUT='OUI',
+                         CHAM_GD = CH_EV[K],
+                         NOM_CMP = 'X2',
+                         NOM_CMP_RESU = 'DY',)
+                      ),
+                );
+
+   DIFF[K]=CREA_CHAMP(OPERATION='ASSE', TYPE_CHAM='NOEU_DEPL_R',MODELE=MODELEIN,
+
+                ASSE=(_F(TOUT='OUI', CHAM_GD=DEPL[K],CUMUL='OUI', COEF_R=+1., NOM_CMP='DX', NOM_CMP_RESU='DX',),
+                      _F(TOUT='OUI', CHAM_GD=Uana[K], CUMUL='OUI', COEF_R=-1., NOM_CMP='DX', NOM_CMP_RESU='DX',),
+                      _F(TOUT='OUI', CHAM_GD=DEPL[K],CUMUL='OUI', COEF_R=+1., NOM_CMP='DY', NOM_CMP_RESU='DY',),
+                      _F(TOUT='OUI', CHAM_GD=Uana[K], CUMUL='OUI', COEF_R=-1., NOM_CMP='DY', NOM_CMP_RESU='DY',),
+                      ),
+                );
+#La zone de test ne doit pas etre coupee par la fissure ::
+#on teste le deplacement sur le coin oppose, avec la convention :
+#test=0 =>le coin (0.,0.)
+#test=1 =>le coin (0.,1.)
+#test=2 =>le coin (1.,1.)
+#test=3 =>le coin (1.,0.)
+
+   if (alpha[K]>=0)&(alpha[K]<=math.pi/2.) :
+       test=2
+   elif (alpha[K]<0)&(alpha[K]>=-math.pi/2.) :
+       test=3
+   elif alpha[K]<-math.pi/2 :
+       test=0
+   elif alpha[K]>math.pi :
+       test=1
+
+   tab_du[K]=POST_ELEM(NORME=(_F(TYPE_NORM='L2', GROUP_MA='TEST_'+str(test),CHAM_GD=DIFF[K], MODELE=MODELEIN),),INFO=1);
+
+   tab_u[K]=POST_ELEM(NORME=(_F(TYPE_NORM='L2', GROUP_MA='TEST_'+str(test),CHAM_GD=Uana[K], MODELE=MODELEIN),),INFO=1);
+
+   TEST_TABLE(CRITERE='RELATIF',
+              REFERENCE='ANALYTIQUE',
+              PRECISION=1.E-3,
+              VALE_CALC=KI_nr[K],
+              VALE_REFE=KI,
+              NOM_PARA='K1',
+              LEGENDE='alpha='+str(alphaREF[K]),
+              TABLE=CH_G[K],)
+
+   TEST_TABLE(CRITERE='ABSOLU',
+              REFERENCE='ANALYTIQUE',
+              PRECISION=1.E-3,
+              VALE_CALC=KII_nr[K],
+              VALE_REFE=KII,
+              NOM_PARA='K2',
+              LEGENDE='alpha='+str(alphaREF[K]),
+              TABLE=CH_G[K],)
+
+
+   TEST_TABLE(CRITERE='RELATIF',
+              REFERENCE='ANALYTIQUE',
+              PRECISION=2.E-3,
+              VALE_CALC=G_nr[K],
+              VALE_REFE=(1-nu**2.)/E*(KI**2.+KII**2.),
+              NOM_PARA='G',
+              LEGENDE='alpha='+str(alphaREF[K]),
+              TABLE=CH_G[K],)
+
+#TOLERANCE RELATIVE A LA NORME DU CHAMP DE DEPLACEMENT!
+   NormeL2_U=7.72403392144e-06
+   TEST_TABLE(CRITERE='ABSOLU',
+              REFERENCE='ANALYTIQUE',
+              PRECISION=1.E-3*NormeL2_U,
+              VALE_CALC=NormeL2_U_nr[K],
+              VALE_REFE=NormeL2_U_nr[K],
+              NOM_PARA='VALE_NORM',
+              LEGENDE='ERREUR DEPL NORME_L2',
+              TABLE=tab_du[K],)
+
+#Visualisation
+K=len(alphaREF)-1
+MA_X=POST_MAIL_XFEM(MODELE=MODELK[K]);
+
+VISU=AFFE_MODELE(MAILLAGE=MA_X,
+                     AFFE=_F(GROUP_MA='SURF',
+                     PHENOMENE='MECANIQUE',
+                     MODELISATION='D_PLAN',
+                     ),)
+
+RES_X=POST_CHAM_XFEM(MODELE_VISU  = VISU,
+                        RESULTAT = UTOT[K],INFO=2,)
+
+RES_X=CALC_CHAMP(reuse=RES_X,
+                 RESULTAT=RES_X,
+                 CRITERES=('SIEQ_ELGA','SIEQ_ELNO','SIEQ_NOEU',),);
+
+IMPR_RESU(FORMAT='GMSH',RESU=(_F(RESULTAT=RES_X,
+                                 NOM_CHAM=('DEPL'),
+                                 TYPE_CHAM='VECT_2D',
+                                 NOM_CMP=('DX','DY',),),),);
+
+FIN();

@@ -1,0 +1,563 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+# Pour des raisons de performances, on force SDVERI='NON'.
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET',),
+      IMPR_MACRO='OUI',DEBUG=_F(SDVERI='NON'))
+#
+import aster
+from sdls119a import accel
+#
+mail = LIRE_MAILLAGE(FORMAT="ASTER", VERI_MAIL = _F( VERIF = 'OUI' ) , )
+#
+mail = DEFI_GROUP( reuse = mail ,
+                   MAILLAGE = mail ,
+                   CREA_GROUP_NO = ( _F( GROUP_MA = 'DBAS' , ) ,
+                                     _F( GROUP_MA = 'RES0' , ) ,
+                                     _F( GROUP_MA = 'RESL' , ) ,
+                                     _F( GROUP_MA = 'RESS' , ) ,
+                                     _F( GROUP_MA = 'RESB' , ) , ) , )
+#
+mode = AFFE_MODELE( MAILLAGE = mail ,
+                    AFFE = (
+                             _F( GROUP_MA = ( 'RESS' , ) ,
+                                 PHENOMENE = 'MECANIQUE',
+                                 MODELISATION = 'DIS_T') ,
+                             _F( GROUP_MA = ( 'RESL' , ) ,
+                                 PHENOMENE = 'MECANIQUE',
+                                 MODELISATION = 'DIS_T') ,
+                            _F( GROUP_MA = ( 'RES0' , ) ,
+                                 PHENOMENE = 'MECANIQUE',
+                                 MODELISATION = 'DIS_T') ,
+                             _F( GROUP_MA = ( 'DAL1' , ) ,
+                                 PHENOMENE = 'MECANIQUE',
+                                 MODELISATION = 'DKT') ,
+                             _F( GROUP_MA = 'RESH' ,
+                                 PHENOMENE = 'MECANIQUE' ,
+                                 MODELISATION = 'DIS_T' , ) , ) , )
+#
+kressort = 1.E8
+kressorG = 1.E15
+#
+cara = AFFE_CARA_ELEM( MODELE = mode ,
+                       DISCRET = ( _F( GROUP_MA = 'RESH' ,
+                                          REPERE = 'LOCAL' ,
+                                          CARA = 'K_T_D_L' ,
+                                          VALE = ( 1.0 , 0.0 ,0.0 , ) , ) ,
+                                    _F( GROUP_MA = 'RESH' ,
+                                          REPERE = 'LOCAL' ,
+                                          CARA = 'A_T_D_L' ,
+                                          VALE = ( 0.0 , 0.0 ,0.0 , ) , ) ,
+                                    _F( GROUP_MA = 'RESH' ,
+                                          REPERE = 'LOCAL' ,
+                                          CARA = 'M_T_L' ,
+                                          VALE = ( 0.,0.,0.,0.,0.,0.,0.,0.,0.,
+                                          0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,) , ) ,
+                                    _F( GROUP_MA = 'RESL' ,
+                                          REPERE = 'LOCAL' ,
+                                          CARA = 'K_T_D_L' ,
+                                          VALE = ( kressorG , kressorG ,kressorG , ) , ) ,
+                                    _F( GROUP_MA = 'RESL' ,
+                                          REPERE = 'LOCAL' ,
+                                          CARA = 'A_T_D_L' ,
+                                          VALE = ( 0. , 0. ,0. , ) , ) ,
+                                    _F( GROUP_MA = 'RESL' ,
+                                          REPERE = 'LOCAL' ,
+                                          CARA = 'M_T_L' ,
+                                          VALE = ( 0.,0.,0.,0.,0.,0.,0.,0.,0.,
+                                          0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,) , ) ,
+                                      _F( GROUP_MA = 'RESS' ,
+                                          REPERE = 'LOCAL' ,
+                                          CARA = 'K_T_D_L' ,
+                                          VALE = ( kressort , kressorG , kressorG ,) , ) ,
+                                    _F( GROUP_MA = 'RESS' ,
+                                          REPERE = 'LOCAL' ,
+                                          CARA = 'M_T_L' ,
+                                          VALE = ( 0.,0.,0.,0.,0.,0.,0.,0.,0.,
+                                          0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,0.,) , ) ,
+                                      _F( GROUP_MA = 'RES0' ,
+                                           REPERE = 'GLOBAL' ,
+                                           CARA = 'M_T_D_N' ,
+                                           VALE = 1.e-1 , ) ,
+                                     ),
+                       COQUE=        _F( GROUP_MA = 'DAL1' ,
+                                          A_CIS=0.833333333,
+                                          EPAIS=1.,),
+                                           )
+
+rhob = 2500.
+#
+mat1 = DEFI_MATERIAU( ELAS = _F( E   = 1.4E8 ,
+                                 NU  = 0.3  ,
+                                 RHO = rhob  ,
+                                 AMOR_ALPHA = 0.005 ,
+                                 AMOR_BETA = 0.1 , ) , )
+#
+matbid = DEFI_MATERIAU( ELAS = _F( E   = 1.E12 ,
+                                 NU  = 0.3  ,
+                                 RHO = rhob  , ) , )
+#
+matres = DEFI_MATERIAU( DIS_CONTACT = _F( RIGI_NOR = kressorG ,
+                                          DIST_1 = 1.e-6 ,
+                                          DIST_2 = 1.e-6,
+                                        ), )
+
+chmat = AFFE_MATERIAU( MAILLAGE = mail ,
+                    AFFE =( _F( GROUP_MA = 'DAL1' ,
+                                MATER = mat1 ),
+                            _F( GROUP_MA = 'RESL' ,
+                                MATER = matres ),
+                            _F( GROUP_MA = 'RESS' ,
+                                MATER = matbid ),
+                            _F( GROUP_MA = 'RESH' ,
+                                MATER = matbid ),
+                            _F( GROUP_MA = 'RES0' ,
+                                MATER = matbid ),
+                                 ) , )
+# contact
+depimp = AFFE_CHAR_MECA( MODELE = mode ,
+                         DDL_IMPO=( _F(  GROUP_NO =
+                                         ( 'R1' , 'R2' , ) ,
+                                         BLOCAGE = ('DEPLACEMENT', 'ROTATION') , ) ,
+                                    _F(  GROUP_NO = 'RESB' ,
+                                         DX = 0. , DY = 0. , DZ = 0.) ,
+                                    _F(  GROUP_NO = 'RES0' ,
+                                         DZ = 0. ) ,
+                                    _F(  GROUP_MA =
+                                          ( 'DAL1'  , ) ,
+                                          DZ = 0., DRY = 0. ,) ,
+                                          ) , )
+
+chpesa = AFFE_CHAR_MECA(  MODELE = mode ,
+                          PESANTEUR = _F(GRAVITE=9.81 ,
+                                       DIRECTION=(0.0 , -1.0 , 0. ,  ) , ),)
+#
+ASSEMBLAGE( MODELE = mode ,
+                 CARA_ELEM = cara ,
+                 CHARGE = depimp ,
+                 CHAM_MATER = chmat ,
+                 NUME_DDL = CO("NUM") ,
+                 MATR_ASSE = ( _F(  MATRICE = CO("rigidite"),
+                                                OPTION = 'RIGI_MECA' , ) ,
+                                         _F(  MATRICE = CO("masse"),
+                                                OPTION = 'MASS_MECA' , ),
+                                         _F(  MATRICE = CO("amorto"),
+                                                OPTION = 'AMOR_MECA' , ) , ) ,
+                 VECT_ASSE=( _F(VECTEUR=CO("FASSE"),
+                                OPTION='CHAR_MECA',
+                                CHARGE=chpesa) , ) , )
+#
+#
+MODES=CALC_MODES(MATR_RIGI=rigidite,
+                 VERI_MODE=_F(STOP_ERREUR='OUI',
+                              STURM='OUI',
+                              ),
+                 CALC_FREQ=_F(NMAX_FREQ=20,
+                              ),
+                 MATR_MASS=masse,
+                 )
+
+#
+mono_x = CALC_CHAR_SEISME( MATR_MASS = masse ,
+                           DIRECTION=( 1. , 0. , 0. ,) ,
+                           MONO_APPUI = 'OUI' , )
+CHVA_x=AFFE_CHAR_MECA(MODELE=mode,VECT_ASSE=mono_x)
+#
+chseism = AFFE_CHAR_MECA( MODELE = mode ,
+                          VECT_ASSE = mono_x , )
+
+CHVA_F=AFFE_CHAR_MECA(MODELE=mode,VECT_ASSE=FASSE)
+
+L_INST=DEFI_LIST_REEL(DEBUT=-0.01,
+                      INTERVALLE=_F(JUSQU_A=0.0,
+                                    NOMBRE=10,),)
+
+
+TEMPL2C=DEFI_LIST_REEL(DEBUT=0.0,
+                      INTERVALLE=_F(JUSQU_A=5.00,
+                                    NOMBRE=5000,),)
+
+accel2t = CALC_FONCTION(LIST_PARA=TEMPL2C,
+                       COMB = _F( FONCTION = accel , COEF = 1. ,) , )
+
+TEMPL2H=DEFI_LIST_REEL(DEBUT=0.0,
+                      INTERVALLE=_F(JUSQU_A=20.47,
+                                    NOMBRE=2047,),)
+
+accel2 = CALC_FONCTION(LIST_PARA=TEMPL2H,
+                       COMB = _F( FONCTION = accel , COEF = 1. ,) , )
+
+fo1 = DEFI_FONCTION ( NOM_PARA= 'INST',
+         VALE= ( 0., 1., 100., 1., ) )
+
+
+FUN=CALC_FONCTION(
+                   LIST_PARA=TEMPL2H,
+                   COMB=_F(FONCTION=fo1,
+                           COEF=1.0,),
+                 )
+#
+
+pasf =1.0/20.48
+
+fmax = 25.0
+
+listfreq = DEFI_LIST_REEL(DEBUT=0.0,
+                          INTERVALLE=_F(JUSQU_A=fmax, PAS=pasf),
+                          )
+
+
+FFUN=CALC_FONCTION( FFT=_F( FONCTION = FUN, METHODE='COMPLET',) )
+FFACCE=CALC_FONCTION( FFT=_F( FONCTION = accel2t, METHODE='COMPLET',) )
+
+
+# PROJECTION DES MATRICES ET DES EXCITATIONS SUR BASE MODALE
+PROJ_BASE(BASE=MODES,
+          STOCKAGE='DIAG',
+          MATR_ASSE_GENE=(_F(MATRICE=CO('mgene'),
+                             MATR_ASSE=masse),
+                          _F(MATRICE=CO('kgene'),
+                             MATR_ASSE=rigidite),
+                          _F(MATRICE=CO('cgene'),
+                             MATR_ASSE=amorto),),
+          VECT_ASSE_GENE=(_F(VECTEUR=CO('fgene'),
+                             VECT_ASSE=FASSE, TYPE_VECT='FORC'),
+                          _F(VECTEUR=CO('monogene'),
+                             VECT_ASSE=mono_x, TYPE_VECT='FORC'),),
+          )
+#
+
+EVOL0gen=DYNA_VIBRA(TYPE_CALCUL='TRAN',BASE_CALCUL='GENE',
+                    MATR_MASS=mgene, MATR_RIGI=kgene,
+                    SCHEMA_TEMPS=_F(SCHEMA='NEWMARK',BETA =1.0,GAMMA =1.5,),
+                    INCREMENT=_F( LIST_INST = L_INST),
+                    ARCHIVAGE=_F( PAS_ARCH=10),
+                    EXCIT=_F( VECT_ASSE_GENE=fgene, COEF_MULT = 1.0,),
+                   )
+
+EVOL0=REST_GENE_PHYS(RESU_GENE=EVOL0gen,NOM_CHAM=('DEPL','VITE'))
+
+DEP0=CREA_CHAMP( OPERATION='EXTR', TYPE_CHAM='NOEU_DEPL_R',
+                 RESULTAT= EVOL0, INST=0.0,NUME_DDL=NUM,
+                 NOM_CHAM = 'DEPL')
+
+
+VIT0=CREA_CHAMP( OPERATION='EXTR', TYPE_CHAM='NOEU_DEPL_R',
+                 RESULTAT= EVOL0, INST=0.0,NUME_DDL=NUM,
+                 NOM_CHAM = 'VITE')
+#
+
+# PROJECTION DE L'ETAT INIT
+PROJ_BASE(BASE=MODES,
+          STOCKAGE='DIAG',
+          VECT_ASSE_GENE=(_F(VECTEUR=CO('depgene'),
+                             VECT_ASSE=DEP0, TYPE_VECT='DEPL'),
+                          _F(VECTEUR=CO('vitgene'),
+                             VECT_ASSE=VIT0, TYPE_VECT='VITE'),),
+          )
+
+
+
+NF = 3
+
+for k in range(1,NF):
+
+  if k==1:
+
+    EVOLgen=DYNA_VIBRA(TYPE_CALCUL='TRAN',BASE_CALCUL='GENE',
+                       MATR_MASS=mgene, MATR_RIGI=kgene,
+                       MATR_AMOR=cgene,
+                       SCHEMA_TEMPS=_F(SCHEMA='NEWMARK',),
+                       ETAT_INIT=_F(DEPL=depgene, VITE=vitgene,),
+                       INCREMENT=_F(LIST_INST=TEMPL2C,),
+                       ARCHIVAGE=_F(PAS_ARCH=2,),
+                       EXCIT=(
+                              _F( VECT_ASSE_GENE=fgene, COEF_MULT = 1.0,),
+                              _F( VECT_ASSE_GENE=monogene, FONC_MULT = accel2t,),
+                             ),
+                      )
+
+    EVOL=REST_GENE_PHYS(RESU_GENE=EVOLgen,NOM_CHAM='DEPL')
+
+    EVOLH = DYNA_VIBRA(TYPE_CALCUL='HARM',BASE_CALCUL='PHYS', MODELE=mode,
+                       MATR_MASS=masse, MATR_RIGI=rigidite,
+                       MATR_AMOR=amorto,
+                       LIST_FREQ = listfreq,
+                       EXCIT=(
+                            _F( CHARGE=CHVA_F, FONC_MULT_C= FFUN,),
+                            _F( CHARGE=CHVA_x, FONC_MULT_C= FFACCE,),
+                             ),
+                      )
+
+    EVOLT = REST_SPEC_TEMP( RESULTAT = EVOLH ,
+                          METHODE = 'PROL_ZERO' ,
+                          SYMETRIE = 'NON' ,
+                          TOUT_CHAM = 'OUI'  )
+
+# on teste REST_SPEC_TEMP sur un calcul lineaire simple
+
+    TEST_RESU(RESU=(_F(GROUP_NO='P3',
+                       INST=2.33,
+                       RESULTAT=EVOL,
+                       NOM_CHAM='DEPL',
+                       NOM_CMP='DX',
+                       VALE_CALC=-0.0458760352396,),
+                    _F(GROUP_NO='P3',
+                       INST=2.33,
+                       RESULTAT=EVOL,
+                       NOM_CHAM='DEPL',
+                       NOM_CMP='DY',
+                       VALE_CALC=0.00568737814334,),
+                    _F(GROUP_NO='P3',
+                       INST=2.33,
+                       RESULTAT=EVOLT,
+                       NOM_CHAM='DEPL',
+                       NOM_CMP='DX',
+                       VALE_CALC=-0.279246769173,),
+                    _F(GROUP_NO='P3',
+                       INST=2.33,
+                       RESULTAT=EVOLT,
+                       NOM_CHAM='DEPL',
+                       NOM_CMP='DY',
+                       VALE_CALC=0.0708850940119,),
+                    ),
+              )
+
+  else:
+
+    resunl = CALC_FORC_NONL( RESULTAT = EVOL , TOUT_ORDRE = 'OUI'    ,
+                        CHAM_MATER=chmat, CARA_ELEM=cara, MODELE=mode,
+                  COMPORTEMENT = ( _F( RELATION = 'ELAS',
+                                    GROUP_MA = ( 'DAL1' ,
+                                     'RESH','RESS','RES0', ),) ,
+                                _F( RELATION = 'DIS_CHOC' ,
+                                    GROUP_MA = 'RESL' , ) ,
+                                        ) ,
+                       )
+
+    PROJ_BASE(BASE=MODES,
+              STOCKAGE='DIAG',
+              RESU_GENE=_F(RESULTAT=CO('resupro'),
+                           RESU=resunl, TYPE_VECT='FORC'),
+             )
+
+    DETRUIRE(NOM=(EVOL,EVOLgen))
+
+
+    EVOLgen=DYNA_VIBRA(TYPE_CALCUL='TRAN',BASE_CALCUL='GENE',
+                       MATR_MASS=mgene, MATR_RIGI=kgene,
+                       MATR_AMOR=cgene,
+                       SCHEMA_TEMPS=_F(SCHEMA='NEWMARK',),
+                       ETAT_INIT=_F(DEPL=depgene, VITE=vitgene,),
+                       INCREMENT=_F(LIST_INST=TEMPL2C,),
+                       ARCHIVAGE=_F(PAS_ARCH=2,),
+                       EXCIT=(
+                              _F( VECT_ASSE_GENE=fgene, COEF_MULT = 1.0,),
+                              _F( VECT_ASSE_GENE=monogene, FONC_MULT = accel2t,),
+                             ),
+                      EXCIT_RESU=(
+                              _F( RESULTAT = resupro, COEF_MULT = -1.0,),
+                                 ),
+                     )
+
+    EVOL=REST_GENE_PHYS(RESU_GENE=EVOLgen,NOM_CHAM='DEPL')
+
+    DETRUIRE(NOM=resunl)
+
+    resunlt = CALC_FORC_NONL( RESULTAT = EVOLT , TOUT_ORDRE = 'OUI',
+                       CHAM_MATER=chmat, CARA_ELEM=cara, MODELE=mode,
+                  COMPORTEMENT = ( _F( RELATION = 'ELAS',
+                                    GROUP_MA = ( 'DAL1' ,
+                                     'RESH','RESS','RES0', ),) ,
+                                _F( RELATION = 'DIS_CHOC' ,
+                                    GROUP_MA = 'RESL' , ) ,
+                                        ) ,
+                       )
+
+    DETRUIRE(NOM=EVOLH)
+
+    resunlf = REST_SPEC_TEMP( RESULTAT = resunlt ,
+                          METHODE = 'PROL_ZERO' ,
+                          SYMETRIE = 'NON' ,
+                          NOM_CHAM = 'DEPL' ,  )
+
+    EVOLH = DYNA_VIBRA(TYPE_CALCUL='HARM',BASE_CALCUL='PHYS', MODELE=mode,
+                         MATR_MASS=masse, MATR_RIGI=rigidite,
+                         MATR_AMOR=amorto,
+                         LIST_FREQ = listfreq,
+                         EXCIT=(
+                            _F( CHARGE=CHVA_F, FONC_MULT_C= FFUN,),
+                            _F( CHARGE=CHVA_x, FONC_MULT_C= FFACCE,),
+                                ),
+                         EXCIT_RESU=(
+                                 _F( RESULTAT = resunlf,
+                                     COEF_MULT_C= -1.0 -0.0j,),
+                                 ),
+                        )
+
+    DETRUIRE(NOM=EVOLT)
+
+    EVOLT = REST_SPEC_TEMP( RESULTAT = EVOLH ,
+                          METHODE = 'PROL_ZERO' ,
+                          SYMETRIE = 'NON' ,
+                          TOUT_CHAM = 'OUI'  )
+
+    DETRUIRE(NOM=resunlt)
+
+    DETRUIRE(NOM=resunlf)
+
+
+## fin boucle NF
+
+TEMPL2R=DEFI_LIST_REEL(DEBUT=0.0,
+                      INTERVALLE=_F(JUSQU_A=2.40,
+                                    NOMBRE=60,),)
+
+EVOLR=REST_GENE_PHYS(RESU_GENE=EVOLgen,NOM_CHAM='DEPL',LIST_INST=TEMPL2R)
+
+TB=POST_DECOLLEMENT(RESULTAT=EVOLR,
+                    GROUP_MA='DAL1',NOM_CMP='DY',
+                    INFO=2)
+
+TEST_TABLE(CRITERE='RELATIF',
+           VALE_CALC=2.65625E+01,
+           NOM_PARA='%DECOL',
+           TABLE=TB,
+           FILTRE=_F(NOM_PARA='INST',
+                     VALE=2.32,),
+           )
+
+TEST_RESU(RESU=(_F(GROUP_NO='P3',
+                   INST=2.34,
+                   RESULTAT=EVOL,
+                   NOM_CHAM='DEPL',
+                   NOM_CMP='DX',
+                   VALE_CALC=-0.0479746273861,),
+                _F(GROUP_NO='P3',
+                   INST=2.34,
+                   RESULTAT=EVOL,
+                   NOM_CHAM='DEPL',
+                   NOM_CMP='DY',
+                   VALE_CALC=0.00643831407138,),
+                _F(GROUP_NO='P3',
+                   INST=2.34,
+                   RESULTAT=EVOLT,
+                   NOM_CHAM='DEPL',
+                   NOM_CMP='DX',
+                   VALE_CALC=-0.362710369278,),
+                _F(GROUP_NO='P3',
+                   INST=2.34,
+                   RESULTAT=EVOLT,
+                   NOM_CHAM='DEPL',
+                   NOM_CMP='DY',
+                   VALE_CALC=0.09644845523,),
+                ),
+          )
+
+#
+# Calcul de la solution de reference en passant par la FFT (python) de CALC_FONCTION :
+#
+dephx = RECU_FONCTION(RESULTAT=EVOLH, TOUT_ORDRE='OUI',
+                       NOM_CHAM='DEPL', NOM_CMP='DX',
+                       GROUP_NO='P3',
+                       NOM_PARA='FREQ',
+                       )
+dephy = RECU_FONCTION(RESULTAT=EVOLH, TOUT_ORDRE='OUI',
+                       NOM_CHAM='DEPL', NOM_CMP='DY',
+                       GROUP_NO='P3',
+                       NOM_PARA='FREQ',
+                       )
+#
+depx=CALC_FONCTION( FFT=_F( FONCTION = dephx, METHODE='PROL_ZERO',SYME='NON',))
+depy=CALC_FONCTION( FFT=_F( FONCTION = dephy, METHODE='PROL_ZERO',SYME='NON',))
+#
+tabx = CREA_TABLE( FONCTION = _F(FONCTION=depx,PARA=('INST','DX')))
+taby = CREA_TABLE( FONCTION = _F(FONCTION=depy,PARA=('INST','DY')))
+#
+# On peut avoir directement la valeur a tester ainsi :
+#valx = tabx['DX',235]
+#valy = taby['DY',235]
+#Pour un instant valant :
+#tx = tabx['INST',235]
+#ty = taby['INST',235]
+#print 'VALX(',tx,')=',valx
+#print 'VALY(',ty,')=',valy
+
+tevolx=POST_RELEVE_T(ACTION=_F(OPERATION='EXTRACTION',
+                               RESULTAT=EVOLT,
+                               NOM_CHAM='DEPL',
+                               INST=2.34,
+                               GROUP_NO='P3',
+                               NOM_CMP = 'DX',
+                               INTITULE='EVOLT DEPX',
+                               ),)
+tevoly=POST_RELEVE_T(ACTION=_F(OPERATION='EXTRACTION',
+                               RESULTAT=EVOLT,
+                               NOM_CHAM='DEPL',
+                               INST=2.34,
+                               GROUP_NO='P3',
+                               NOM_CMP = 'DY',
+                               INTITULE='EVOLT DEPY',
+                               ),)
+#
+tabxx = CREA_TABLE( FONCTION = _F(FONCTION=depx,PARA=('INST','DEPX')))
+tabyy = CREA_TABLE( FONCTION = _F(FONCTION=depy,PARA=('INST','DEPY')))
+#
+tabx2 = CALC_TABLE(TABLE = tabxx,
+                   ACTION=_F(OPERATION = 'FILTRE',NOM_PARA = 'INST',CRIT_COMP = 'EQ',
+                             VALE = 2.34,))
+taby2 = CALC_TABLE(TABLE = tabyy,
+                   ACTION=_F(OPERATION = 'FILTRE',NOM_PARA = 'INST',CRIT_COMP = 'EQ',
+                             VALE = 2.34,))
+#
+tcompx=CALC_TABLE(TABLE = tevolx,
+                  ACTION=_F(OPERATION = 'COMB', TABLE = tabx2, NOM_PARA = ('INST',)),)
+tcompy=CALC_TABLE(TABLE = tevoly,
+                  ACTION=_F(OPERATION = 'COMB', TABLE = taby2, NOM_PARA = ('INST',)),)
+#
+DIFFDX = FORMULE(VALE='(DX - DEPX)',
+                 NOM_PARA=['DX', 'DEPX'],)
+tresx = CALC_TABLE(TABLE = tcompx,
+                   ACTION = _F(OPERATION = 'OPER',FORMULE=DIFFDX,NOM_PARA='DELTA_DX'),)
+DIFFDY = FORMULE(VALE='(DY - DEPY)',
+                 NOM_PARA=['DY', 'DEPY'],)
+tresy = CALC_TABLE(TABLE = tcompy,
+                   ACTION = _F(OPERATION = 'OPER',FORMULE=DIFFDY,NOM_PARA='DELTA_DY'),)
+#
+# On compare ce qui vient de REST_SPEC_TEMP au resultat de CALC_FONCTION (option FFT) :
+#
+TEST_TABLE(CRITERE='ABSOLU',
+           REFERENCE='AUTRE_ASTER',
+           PRECISION=1.E-10,
+           VALE_CALC= 1.7763568394E-15,
+           VALE_REFE=0.0,
+           NOM_PARA='DELTA_DX',
+           TABLE=tresx,)
+
+TEST_TABLE(CRITERE='ABSOLU',
+           REFERENCE='AUTRE_ASTER',
+           PRECISION=1.E-10,
+           VALE_CALC=-5.2735593669695E-16,
+           VALE_REFE=0.0,
+           NOM_PARA='DELTA_DY',
+           TABLE=tresy,)
+
+#
+
+FIN()

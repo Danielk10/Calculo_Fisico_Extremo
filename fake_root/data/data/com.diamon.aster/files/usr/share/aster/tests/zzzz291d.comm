@@ -1,0 +1,549 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+import math
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET'),DEBUG=_F(SDVERI='OUI'),)
+#=======================================================================
+#
+# Ce test purement informatique sert a valider la programmation relative
+# au mot-cle facteur NORME de l'operateur POST_ELEM
+#
+#  GEOMETRIE : CUBE 'ABCDEDFG' : A(0,0,0), B(1,0,0), C(1,1,0), D(0,1,0)
+#                                E(0,0,1), F(1,0,1), G(1,1,1), H(0,1,1)
+#
+#  MAILLAGE : NOMBRE DE NOEUDS   : 371
+#             NOMBRE DE MAILLES  : 1913
+#                      SEG2        48
+#                      TRIA3       480
+#                      TETRA4      1385
+#
+# ======================================================================
+
+
+MA=LIRE_MAILLAGE(FORMAT='MED', PARTITIONNEUR="PTSCOTCH")
+
+MA=DEFI_GROUP(MAILLAGE=MA,reuse=MA,
+              CREA_GROUP_MA=(_F(NOM='CUBE',TOUT='OUI'),
+                             _F(NOM='1D',UNION=('AE','DA','HE','DH','AB',
+                                                'EF','CD','GH','BF','BC',
+                                                'FG','CG'),),
+                             _F(NOM='1D2D',UNION=('2D','1D',),),
+                             _F(NOM='3D',  DIFFE=('CUBE','1D2D',),),),)
+
+MA=DEFI_GROUP(MAILLAGE=MA,reuse=MA,
+              DETR_GROUP_MA=_F(NOM=('1D2D','1D'),),)
+
+MA=MODI_MAILLAGE(MAILLAGE=MA,reuse=MA,
+                 ORIE_PEAU=_F(GROUP_MA_PEAU='BCGF'),)
+
+MO=AFFE_MODELE(MAILLAGE=MA,
+               AFFE=_F(TOUT='OUI',
+                       PHENOMENE='MECANIQUE',
+                       MODELISATION='3D_INCO_UP',),)
+
+ACIER=DEFI_MATERIAU(ELAS=_F(E=2.04E11,
+                            NU=0.3,
+                            ALPHA=1.092E-05,),)
+
+CHMAT=AFFE_MATERIAU(MAILLAGE=MA,
+                    AFFE=_F(TOUT='OUI',
+                            MATER=ACIER,),)
+
+CHARG=AFFE_CHAR_MECA(MODELE=MO,
+                     FACE_IMPO=_F(GROUP_MA='BCGF',
+                                  SANS_GROUP_NO=('B'),
+                                  DNOR=1),
+                     DDL_IMPO=_F(GROUP_NO=('A','B','D','E'),
+                                 DX=0.0,
+                                 DY=0.0,
+                                 DZ=0.0,),)
+
+RESU=MECA_STATIQUE(MODELE=MO,
+                   CHAM_MATER=CHMAT,
+                   EXCIT=_F(CHARGE=CHARG,),)
+
+RESU=CALC_CHAMP(reuse=RESU,
+                RESULTAT=RESU,
+                CONTRAINTE=('SIGM_ELGA','SIGM_ELNO','SIGM_NOEU'),)
+
+# Extraction des champs (DEPL, SIGM_ELNO, SIEF_ELGA)
+
+DDL=CREA_CHAMP(OPERATION='EXTR',
+               TYPE_CHAM='NOEU_DEPL_R',
+               NOM_CHAM='DEPL',
+               NUME_ORDRE=1,
+               RESULTAT=RESU)
+
+DEPL=CREA_CHAMP(OPERATION='ASSE',
+                TYPE_CHAM='NOEU_DEPL_R',
+                MODELE=MO,
+                ASSE=_F(CHAM_GD=DDL,
+                        TOUT='OUI',
+                        NOM_CMP=('DX','DY','DZ'),),)
+
+SIGA=CREA_CHAMP(OPERATION='EXTR',
+                TYPE_CHAM='ELGA_SIEF_R',
+                NOM_CHAM='SIEF_ELGA',
+                NUME_ORDRE=1,
+                RESULTAT=RESU)
+
+SIGMA=CREA_CHAMP(OPERATION='EXTR',
+                 TYPE_CHAM='ELGA_SIEF_R',
+                 NOM_CHAM='SIGM_ELGA',
+                 NUME_ORDRE=1,
+                 RESULTAT=RESU)
+
+SIGELNO=CREA_CHAMP(OPERATION='EXTR',
+                   TYPE_CHAM='ELNO_SIEF_R',
+                   NOM_CHAM='SIGM_ELNO',
+                   NUME_ORDRE=1,
+                   RESULTAT=RESU)
+
+SIGNOEU=CREA_CHAMP(OPERATION='EXTR',
+                   TYPE_CHAM='NOEU_SIEF_R',
+                   NOM_CHAM='SIGM_NOEU',
+                   NUME_ORDRE=1,
+                   RESULTAT=RESU)
+
+DEPLELGA=CREA_CHAMP(OPERATION='DISC',
+                    TYPE_CHAM='ELGA_DEPL_R',
+                    PROL_ZERO='OUI',
+                    CHAM_GD=DEPL,
+                    MODELE=MO, )
+
+
+# Formule
+
+FNORM3 = FORMULE(VALE='DX*DX + DY*DY + DZ*DZ',
+                 NOM_PARA=['DX', 'DY', 'DZ'],)
+
+FNORM6 = FORMULE(VALE='SIXX*SIXX + SIYY*SIYY + SIZZ*SIZZ + 2*SIXY*SIXY + 2*SIYZ*SIYZ + 2*SIXZ*SIXZ',
+                 NOM_PARA=['SIXX', 'SIYY', 'SIZZ', 'SIXY', 'SIXZ', 'SIYZ'],)
+
+FFROB6 = FORMULE(VALE='SIXX*SIXX + SIYY*SIYY + SIZZ*SIZZ + SIXY*SIXY + SIYZ*SIYZ + SIXZ*SIXZ',
+                 NOM_PARA=['SIXX', 'SIYY', 'SIZZ', 'SIXY', 'SIXZ', 'SIYZ'],)
+
+# Creation des champs de fonctions
+
+# 3D
+F3DNO=CREA_CHAMP(OPERATION='AFFE',
+                 TYPE_CHAM='NOEU_NEUT_F',
+                 MAILLAGE=MA,
+                 AFFE=_F(GROUP_MA='CUBE',NOM_CMP='X1',VALE_F=FNORM3),)
+
+F3DEGA=CREA_CHAMP(OPERATION='AFFE',
+                  TYPE_CHAM='ELGA_NEUT_F',
+                  MODELE=MO,
+                  PROL_ZERO='OUI',
+                  AFFE=_F(GROUP_MA='3D',NOM_CMP='X1',VALE_F=FNORM6),)
+
+FFDEGA=CREA_CHAMP(OPERATION='AFFE',
+                  TYPE_CHAM='ELGA_NEUT_F',
+                  MODELE=MO,
+                  PROL_ZERO='OUI',
+                  AFFE=_F(GROUP_MA='3D',NOM_CMP='X1',VALE_F=FFROB6),)
+
+F2DEGA=CREA_CHAMP(OPERATION='AFFE',
+                  TYPE_CHAM='ELGA_NEUT_F',
+                  MODELE=MO,
+                  PROL_ZERO='OUI',
+                  AFFE=_F(GROUP_MA='2D',NOM_CMP='X1',VALE_F=FNORM3),)
+
+F3DENO=CREA_CHAMP(OPERATION='AFFE',
+                  TYPE_CHAM='ELNO_NEUT_F',
+                  MODELE=MO,
+                  PROL_ZERO='OUI',
+                  AFFE=_F(GROUP_MA='3D',NOM_CMP='X1',VALE_F=FNORM6),)
+
+
+# Evaluation des valeurs du champ
+
+TEMP00=CREA_CHAMP(OPERATION='EVAL',
+                  TYPE_CHAM='NOEU_NEUT_R',
+                  CHAM_F=F3DNO,
+                  CHAM_PARA=DEPL)
+
+TEMPAA=CREA_CHAMP(OPERATION='EVAL',
+                  TYPE_CHAM='ELGA_NEUT_R',
+                  CHAM_F=F3DEGA,
+                  CHAM_PARA=SIGA)
+
+TEMPAB=CREA_CHAMP(OPERATION='EVAL',
+                  TYPE_CHAM='ELGA_NEUT_R',
+                  CHAM_F=FFDEGA,
+                  CHAM_PARA=SIGA)
+
+TEMPAZ=CREA_CHAMP(OPERATION='EVAL',
+                  TYPE_CHAM='ELGA_NEUT_R',
+                  CHAM_F=F2DEGA,
+                  CHAM_PARA=DEPLELGA)
+
+TEMPBB=CREA_CHAMP(OPERATION='EVAL',
+                  TYPE_CHAM='ELNO_NEUT_R',
+                  CHAM_F=F3DENO,
+                  CHAM_PARA=SIGELNO)
+
+
+
+#  Integration de chaque champ
+
+Norme00=POST_ELEM(MODELE=MO,
+                  CHAM_GD=TEMP00,
+                  CHAM_MATER=CHMAT,
+                  INTEGRALE=_F(NOM_CHAM='DEPL',NOM_CMP='X1',GROUP_MA='3D',TYPE_MAILLE='3D'),)
+
+Norme01=POST_ELEM(MODELE=MO,
+                  CHAM_GD=TEMP00,
+                  CHAM_MATER=CHMAT,
+                  INTEGRALE=_F(NOM_CHAM='DEPL',NOM_CMP='X1',GROUP_MA='CUBE',TYPE_MAILLE='3D'),)
+
+Norme02=POST_ELEM(MODELE=MO,
+                  CHAM_GD=TEMP00,
+                  CHAM_MATER=CHMAT,
+                  INTEGRALE=_F(NOM_CHAM='DEPL',NOM_CMP='X1',GROUP_MA='3D',TYPE_MAILLE='3D'),)
+
+Norme03=POST_ELEM(MODELE=MO,
+                  CHAM_GD=TEMP00,
+                  CHAM_MATER=CHMAT,
+                  INTEGRALE=_F(NOM_CHAM='DEPL',NOM_CMP='X1',GROUP_MA='2D',TYPE_MAILLE='2D'),)
+
+Norme11=POST_ELEM(MODELE=MO,
+                  CHAM_GD=TEMPAA,
+                  CHAM_MATER=CHMAT,
+                  INTEGRALE=_F(NOM_CHAM='SIEF_ELGA',NOM_CMP='X1',GROUP_MA='CUBE',TYPE_MAILLE='3D'),)
+
+
+NormeF1=POST_ELEM(MODELE=MO,
+                  CHAM_GD=TEMPAB,
+                  CHAM_MATER=CHMAT,
+                  INTEGRALE=_F(NOM_CHAM='SIEF_ELGA',NOM_CMP='X1',GROUP_MA='CUBE',TYPE_MAILLE='3D'),)
+
+Norme22=POST_ELEM(MODELE=MO,
+                  CHAM_GD=TEMPBB,
+                  CHAM_MATER=CHMAT,
+                  INTEGRALE=_F(NOM_CHAM='SIGM_ELNO',NOM_CMP='X1',GROUP_MA='CUBE',TYPE_MAILLE='3D'),)
+
+
+# COmparasion version séquentielle du code
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=1.E-06,
+           VALE_CALC=1.0,
+           VALE_REFE=1.0,
+           NOM_PARA='VOL',
+           TABLE=Norme00,)
+
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=1.E-06,
+           VALE_CALC=0.8711858799561353,
+           VALE_REFE=0.8711858799561353,
+           NOM_PARA='INTE_X1',
+           TABLE=Norme00,)
+
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=1.E-06,
+           VALE_CALC=0.8711858799561368,
+           VALE_REFE=0.8711858799561368,
+           NOM_PARA='MOYE_X1',
+           TABLE=Norme00,)
+
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=1.E-06,
+           VALE_CALC=1.0,
+           VALE_REFE=1.0,
+           NOM_PARA='VOL',
+           TABLE=NormeF1,)
+
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=1.E-06,
+           VALE_CALC=6.095246429965755E+21,
+           VALE_REFE=6.095246429965755E+21,
+           NOM_PARA='INTE_X1',
+           TABLE=NormeF1,)
+
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=1.E-06,
+           VALE_CALC=6.095246429965765E+21,
+           VALE_REFE=6.095246429965765E+21,
+           NOM_PARA='MOYE_X1',
+           TABLE=NormeF1,)
+
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=1.E-06,
+           VALE_CALC=1.0,
+           VALE_REFE=1.0,
+           NOM_PARA='VOL',
+           TABLE=Norme22,)
+
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=1.E-06,
+           VALE_CALC=7.490098204560316E+21,
+           VALE_REFE=7.490098204560316E+21,
+           NOM_PARA='INTE_X1',
+           TABLE=Norme22,)
+
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=1.E-06,
+           VALE_CALC=7.490098204560299E+21,
+           VALE_REFE=7.490098204560299E+21,
+           NOM_PARA='MOYE_X1',
+           TABLE=Norme22,)
+
+
+# calcul de la norme directement par POST_ELEM
+#---------------------------------------------
+
+# champ DEPL
+
+TB3=POST_ELEM(NORME=_F(TYPE_NORM='L2',
+                       TOUT='OUI',
+                       CHAM_GD=DEPL,
+                       MODELE=MO),)
+
+TB4=POST_ELEM(NORME=_F(TYPE_NORM='L2',
+                       GROUP_MA='CUBE',
+                       CHAM_GD=DEPL,
+                       MODELE=MO),)
+
+NDEPL3D=POST_ELEM(NORME=_F(TYPE_NORM='L2',
+                       GROUP_MA='CUBE',
+                       CHAM_GD=DEPL,
+                       TYPE_MAILLE='3D',
+                       MODELE=MO),)
+
+TB6=POST_ELEM(NORME=_F(TYPE_NORM='L2',
+                       GROUP_MA='CUBE',
+                       CHAM_GD=DEPL,
+                       TYPE_MAILLE='2D',
+                       MODELE=MO),)
+
+# champ SIEF_ELGA
+
+TBA1=POST_ELEM(NORME=_F(TYPE_NORM='L2',
+                        TOUT='OUI',
+                        CHAM_GD=SIGA,
+                        MODELE=MO),)
+
+TBA2=POST_ELEM(NORME=_F(TYPE_NORM='L2',
+                        GROUP_MA='CUBE',
+                        CHAM_GD=SIGA,
+                        MODELE=MO),)
+
+TCA2=POST_ELEM(NORME=_F(TYPE_NORM='FROBENIUS',
+                        GROUP_MA='CUBE',
+                        CHAM_GD=SIGA,
+                        MODELE=MO),)
+
+# champ SIEF_ELGA (apres interpolation aux noeuds)
+
+TBA3=POST_ELEM(NORME=_F(TYPE_NORM='L2',
+                        TOUT='OUI',
+                        CHAM_GD=SIGNOEU,
+                        MODELE=MO),)
+
+TBA4=POST_ELEM(NORME=_F(TYPE_NORM='L2',
+                        GROUP_MA='CUBE',
+                        CHAM_GD=SIGNOEU,
+                        MODELE=MO),)
+
+NSIEGA=POST_ELEM(NORME=_F(TYPE_NORM='L2',
+                          GROUP_MA='CUBE',
+                          CHAM_GD=SIGA,
+                          TYPE_MAILLE='3D',
+                          MODELE=MO),)
+
+NSIEGA2=POST_ELEM(NORME=_F(TYPE_NORM='L2',
+                          GROUP_MA='CUBE',
+                          CHAM_GD=SIGMA,
+                          TYPE_MAILLE='3D',
+                          MODELE=MO),)
+
+
+# champ SIGM_ELNO
+
+TBB1=POST_ELEM(NORME=_F(TYPE_NORM='L2',
+                        TOUT='OUI',
+                        CHAM_GD=SIGELNO,
+                        MODELE=MO),)
+
+TBB2=POST_ELEM(NORME=_F(TYPE_NORM='L2',
+                        GROUP_MA='CUBE',
+                        CHAM_GD=SIGELNO,
+                        MODELE=MO),)
+
+# champ SIGM_ELNO (apres interpolation aux noeuds)
+
+TBB3=POST_ELEM(NORME=_F(TYPE_NORM='L2',
+                        TOUT='OUI',
+                        CHAM_GD=SIGNOEU,
+                        MODELE=MO),)
+
+TBB4=POST_ELEM(NORME=_F(TYPE_NORM='L2',
+                        GROUP_MA='CUBE',
+                        CHAM_GD=SIGNOEU,
+                        MODELE=MO),)
+
+NSIGNO=POST_ELEM(NORME=_F(TYPE_NORM='L2',
+                        GROUP_MA='CUBE',
+                        CHAM_GD=SIGELNO,
+                        TYPE_MAILLE='3D',
+                        MODELE=MO),)
+
+TBB6=POST_ELEM(NORME=_F(TYPE_NORM='L2',
+                        GROUP_MA='CUBE',
+                        CHAM_GD=SIGNOEU,
+                        TYPE_MAILLE='2D',
+                        MODELE=MO),)
+
+#  tests
+# =======
+
+#-------------------------
+# champ DEPL (3D)
+
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=1.5E-3,
+           VALE_CALC=0.9320986469030187,
+           VALE_REFE=0.9320986469030187,
+           NOM_PARA='VALE_NORM',
+           TABLE=NDEPL3D,)
+
+# champ SIEF_ELGA (3D)
+
+IMPR_TABLE(UNITE=6, TABLE=NSIEGA)
+
+
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=1.E-06,
+           VALE_CALC=86545353454.47697,
+           VALE_REFE=86545353454.47697,
+           NOM_PARA='VALE_NORM',
+           TABLE=NSIEGA,)
+
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=1.E-06,
+           VALE_CALC=86545353454.47697,
+           VALE_REFE=86545353454.47697,
+           NOM_PARA='VALE_NORM',
+           TABLE=NSIEGA2,)
+
+# champ SIGM_ELNO (3D)
+
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=1.E-06,
+           VALE_CALC=86545353454.47697,
+           VALE_REFE=86545353454.47697,
+           NOM_PARA='VALE_NORM',
+           TABLE=NSIGNO,)
+
+#-------------------------
+
+# champ DEPL (2D et 3D) : TOUT='OUI'
+TEST_TABLE(VALE_CALC=2.4296305040333395,
+           NOM_PARA='VALE_NORM',
+           TABLE=TB3,)
+
+# champ DEPL (2D et 3D) : GROUP_MA='CUBE'
+TEST_TABLE(VALE_CALC=2.4296305040333395,
+           NOM_PARA='VALE_NORM',
+           TABLE=TB4,)
+
+# champ DEPL (2D) : GROUP_MA='CUBE'
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=5.E-3,
+           VALE_CALC=2.2437238017569903,
+           VALE_REFE=2.2437238017569903,
+           NOM_PARA='VALE_NORM',
+           TABLE=TB6,)
+
+#-------------------------
+
+# champ SIEF_ELGA (3D) : TOUT='OUI'
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=1.E-06,
+           VALE_CALC=86545353454.47697,
+           VALE_REFE=86545353454.47697,
+           NOM_PARA='VALE_NORM',
+           TABLE=TBA1,)
+
+# champ SIEF_ELGA (3D) : GROUP_MA='CUBE'
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=1.0E-06,
+           VALE_CALC=86545353454.47697,
+           VALE_REFE=86545353454.47697,
+           NOM_PARA='VALE_NORM',
+           TABLE=TBA2,)
+
+
+# champ SIEF_ELGA (3D) : GROUP_MA='CUBE'
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=1.0E-06,
+           VALE_CALC=78072059214.32939,
+           VALE_REFE=78072059214.32939,
+           NOM_PARA='VALE_NORM',
+           TABLE=TCA2,)
+
+# champ SIEF_ELGA (2D et 3D) :  TOUT='OUI'
+# apres interpolation aux noeuds
+TEST_TABLE(VALE_CALC=263294322419.71957,
+           NOM_PARA='VALE_NORM',
+           TABLE=TBA3,)
+
+# champ SIEF_ELGA (2D et 3D) :  GROUP_MA='CUBE'
+# apres interpolation aux noeuds
+TEST_TABLE(VALE_CALC=263294322419.71957,
+           NOM_PARA='VALE_NORM',
+           TABLE=TBA4,)
+
+#-------------------------
+
+# champ SIGM_ELNO (3D) : TOUT='OUI'
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=1.0E-06,
+           VALE_CALC=86545353454.47697,
+           VALE_REFE=86545353454.47697,
+           NOM_PARA='VALE_NORM',
+           TABLE=TBB1,)
+
+# champ SIGM_ELNO (3D) : GROUP_MA='CUBE'
+TEST_TABLE(REFERENCE='AUTRE_ASTER',
+           PRECISION=1.0E-06,
+           VALE_CALC=86545353454.47697,
+           VALE_REFE=86545353454.47697,
+           NOM_PARA='VALE_NORM',
+           TABLE=TBB2,)
+
+# champ SIGM_ELNO (2D et 3D) :  TOUT='OUI'
+# apres interpolation aux noeuds
+TEST_TABLE(VALE_CALC=263294322419.71957,
+           NOM_PARA='VALE_NORM',
+           TABLE=TBB3,)
+
+# champ SIGM_ELNO (2D et 3D) :  GROUP_MA='CUBE'
+# apres interpolation aux noeuds
+TEST_TABLE(VALE_CALC=263294322419.71957 ,
+           NOM_PARA='VALE_NORM',
+           TABLE=TBB4,)
+
+# champ SIGM_ELNO (2D) :  GROUP_MA='CUBE'
+# apres interpolation aux noeuds
+TEST_TABLE(VALE_CALC=256448487687.74026,
+           NOM_PARA='VALE_NORM',
+           TABLE=TBB6,)
+
+FIN()

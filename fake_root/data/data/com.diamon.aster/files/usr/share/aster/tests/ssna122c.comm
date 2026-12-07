@@ -1,0 +1,225 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET',),DEBUG=_F(SDVERI='OUI'))
+
+MESH1=LIRE_MAILLAGE(FORMAT='MED',);
+
+MESH=CREA_MAILLAGE(MAILLAGE=MESH1,
+                   CREA_POI1=(_F(GROUP_NO='P',NOM_GROUP_MA='Kp',),),);
+
+MESH=MODI_MAILLAGE(reuse =MESH,
+                   MAILLAGE=MESH,
+                   ORIE_PEAU=(_F(GROUP_MA_PEAU='P_cont',),
+                                 _F(GROUP_MA_PEAU='M_cont',),),);
+
+MAT_pu=DEFI_MATERIAU(ELAS=_F(E=210000.0,
+                             NU=0.3,),);
+
+MAT_fo=DEFI_MATERIAU(ELAS=_F(E=70000.0,
+                             NU=0.3,),);
+
+FONC=DEFI_FONCTION(NOM_PARA='INST',VALE=(0.0,0.0,
+                         1.0,1.0,
+                         ),PROL_DROITE='LINEAIRE',PROL_GAUCHE='LINEAIRE',);
+
+LINST=DEFI_LIST_REEL(DEBUT=0.0,
+                      INTERVALLE=_F(JUSQU_A=1.0,
+                                    NOMBRE=10,),);
+
+L_INST=DEFI_LIST_INST(METHODE='MANUEL',
+                      DEFI_LIST=_F(LIST_INST=LINST,),
+                      ECHEC=_F(EVENEMENT='ERREUR',
+                              ACTION='DECOUPE',
+                              SUBD_METHODE = 'MANUEL',
+                              SUBD_PAS=5,
+                              SUBD_NIVEAU=5,),);
+
+MO=AFFE_MODELE(MAILLAGE=MESH,
+               AFFE=(_F(TOUT='OUI',
+                       PHENOMENE='MECANIQUE',
+                       MODELISATION='AXIS',),
+                     _F(GROUP_MA=('Kp',),
+                       PHENOMENE='MECANIQUE',
+                       MODELISATION='2D_DIS_T',),),
+                     );
+
+# On penalise le blocage suivant DX du point P (Axi)
+# On ajoute un ressort de faible raideur dans l'autre direction pour
+# bloquer le mouvement de corps rigide suivant DY
+CELEM=AFFE_CARA_ELEM(MODELE=MO,
+                     DISCRET_2D=(_F(GROUP_MA='Kp',
+                                   CARA='K_T_D_N',
+                                   VALE=(1.0E+14,1.0,),),),
+                                 );
+
+MA=AFFE_MATERIAU(MAILLAGE=MESH,
+                 AFFE=(_F(GROUP_MA='Massif',
+                          MATER=MAT_fo,),
+                       _F(GROUP_MA='Poincon',
+                          MATER=MAT_pu,),),);
+
+CL=AFFE_CHAR_CINE(MODELE=MO,
+                  MECA_IMPO=(_F(GROUP_MA='Axe_fr',
+                                DX=0.0,),
+                             _F(GROUP_MA='Encast',
+                                DX=0.0,
+                                DY=0.0,),),);
+
+Force=AFFE_CHAR_MECA(MODELE=MO,
+                     FORCE_CONTOUR=_F(GROUP_MA='Force',
+                                      FY=-100.0,),);
+
+Cont=DEFI_CONTACT(MODELE=MO,
+                  FORMULATION='DISCRETE',
+                  RESI_ABSO=100*1E-12,
+                  ZONE=_F(GROUP_MA_MAIT='M_cont',
+                          GROUP_MA_ESCL='P_cont',
+                          ALGO_CONT='GCP'
+                          ),);
+
+MESH=DEFI_GROUP(reuse =MESH,
+                  MAILLAGE=MESH,
+                  CREA_GROUP_NO=(_F(OPTION='NOEUD_ORDO',
+                                   NOM='Bottom_n',
+                                   GROUP_MA='M_cont',
+                                   GROUP_NO_ORIG='M',),
+                                 _F(OPTION='NOEUD_ORDO',
+                                   NOM='Top_n',
+                                   GROUP_MA='P_cont',
+                                   GROUP_NO_ORIG='P',),),);
+# Calcul sans frottement
+
+RESU=STAT_NON_LINE(MODELE=MO,
+                   CHAM_MATER=MA,
+                   CARA_ELEM=CELEM,
+                   EXCIT=(_F(CHARGE=Force,
+                             FONC_MULT=FONC,),
+                          _F(CHARGE=CL,),
+                         ),
+                   CONTACT=Cont,
+                   COMPORTEMENT=(_F(RELATION='ELAS',
+                                DEFORMATION='GROT_GDEP',),
+                              _F(GROUP_MA=('Kp',),
+                                 RELATION='ELAS',),),
+                   INCREMENT=_F(LIST_INST=L_INST,),
+                   CONVERGENCE=_F(ITER_GLOB_MAXI=50,),
+                   SOLVEUR=_F(),
+                   NEWTON=_F(MATRICE='TANGENTE',
+                             REAC_ITER=1,),);
+
+RESU=CALC_CHAMP(reuse=RESU,RESULTAT=RESU,CONTRAINTE=('SIEF_ELNO'))
+
+
+RESU=CALC_CHAMP(reuse =RESU,
+               RESULTAT=RESU,
+               CONTRAINTE='SIEF_NOEU',FORCE=('FORC_NODA','REAC_NODA'));
+
+IMPR_RESU(FORMAT='MED',
+          UNITE=80,
+          RESU=(_F(RESULTAT=RESU,
+                  NOM_CHAM=('DEPL','FORC_NODA',),),
+                ),
+                );
+
+IMPR_RESU(FORMAT='MED',
+          UNITE=81,
+          RESU=(_F(RESULTAT=RESU,
+                  NOM_CHAM='DEPL',
+                  NOM_CMP=('DX','DY',),),
+                ),
+                );
+
+RELE=POST_RELEVE_T(ACTION=(_F(OPERATION='EXTRACTION',
+                              INTITULE='Depl. axial',
+                              RESULTAT=RESU,
+                              NOM_CHAM='DEPL',
+                              INST=1,
+                              GROUP_NO='Bottom_n',
+                              NOM_CMP='DY',),
+                           _F(OPERATION='EXTRACTION',
+                              INTITULE='Depl. radial',
+                              RESULTAT=RESU,
+                              NOM_CHAM='DEPL',
+                              INST=1,
+                              GROUP_NO='Bottom_n',
+                              NOM_CMP='DX',),
+                           ),);
+
+
+DEPLax=RECU_FONCTION(TABLE=RELE,
+                     PARA_X='ABSC_CURV',
+                     PARA_Y='DY',);
+
+DEPLra=RECU_FONCTION(TABLE=RELE,
+                     PARA_X='ABSC_CURV',
+                     PARA_Y='DX',);
+
+
+IMPR_FONCTION(FORMAT='XMGRACE',
+              UNITE=29,
+              COURBE=(_F(FONCTION=DEPLax,LEGENDE='Sans frottement',MARQUEUR=0,),),
+              TITRE='Deplacement axial en fonction du rayon',
+              BORNE_X=(0.0,100.0,),
+              BORNE_Y=(-0.14,0.0,),
+              ECHELLE_X='LIN',
+              ECHELLE_Y='LIN',
+              GRILLE_X=10,
+              GRILLE_Y=0.02,
+              LEGENDE_X='Rayon (mm)',
+              LEGENDE_Y='Deplacement axial (mm)',);
+
+IMPR_FONCTION(FORMAT='XMGRACE',
+              UNITE=30,
+              COURBE=(_F(FONCTION=DEPLra,LEGENDE='Sans frottement',MARQUEUR=0,),),
+              TITRE='Deplacement radial en fonction du rayon',
+              BORNE_X=(0.0,100.0,),
+              BORNE_Y=(-0.018,0.002,),
+              ECHELLE_X='LIN',
+              ECHELLE_Y='LIN',
+              GRILLE_X=10,
+              GRILLE_Y=0.002,
+              LEGENDE_X='Rayon (mm)',
+              LEGENDE_Y='Deplacement radial (mm)',);
+
+# ===========================================
+# Tests
+
+TEST_RESU(RESU=(_F(GROUP_NO='M',
+                   INST=1.0,
+                   REFERENCE='SOURCE_EXTERNE',
+                   RESULTAT=RESU,
+                   NOM_CHAM='DEPL',
+                   NOM_CMP='DY',
+                   VALE_CALC=-0.130732913,
+                   VALE_REFE=-0.13081498724905,
+                   ),
+                _F(GROUP_NO='M',
+                   INST=1.0,
+                   REFERENCE='SOURCE_EXTERNE',
+                   RESULTAT=RESU,
+                   NOM_CHAM='SIEF_NOEU',
+                   NOM_CMP='SIYY',
+                   VALE_CALC=-91.081141223,
+                   VALE_REFE=-91.081142208613997,
+                   ),
+                ),
+          )
+
+FIN();

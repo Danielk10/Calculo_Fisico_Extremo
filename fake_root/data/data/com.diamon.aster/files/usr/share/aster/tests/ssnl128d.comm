@@ -1,0 +1,302 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2020 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+#   VISC_IRRA_LOG DEPENDANT DE LA FLUENCE ET DE LA TEMPERATURE
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTRANET'),DEBUG=_F(SDVERI='OUI'))
+
+from ssnl128d_mater import *
+
+# Lecture du maillage
+MA = LIRE_MAILLAGE(FORMAT="ASTER",)
+
+MA=DEFI_GROUP( reuse=MA,   MAILLAGE=MA,
+  CREA_GROUP_MA=_F(  NOM = 'TOUT', TOUT = 'OUI'))
+
+MA=DEFI_GROUP( reuse=MA,   MAILLAGE=MA,
+  CREA_GROUP_NO=_F(  NOM = 'TOUT', GROUP_MA='TOUT',))
+
+# AFFECTATION DES MODELES DE COMPORTEMENT
+MO = AFFE_MODELE(
+   MAILLAGE= MA,
+   AFFE=(
+      _F(TOUT='OUI',
+         PHENOMENE= 'MECANIQUE',
+         MODELISATION= 'POU_D_TGM'),
+))
+
+# unité en mm
+Ray      = 0.100
+Epa      = 0.001
+nbFibre4 = 40
+
+Fibres = ()
+SectionF = pi*(2.0*Ray-Epa)*Epa/(nbFibre4*4)
+for ii in range(nbFibre4*4):
+    angle = pi*ii/(nbFibre4*4)
+    xx = (Ray - Epa*0.5)*cos(angle)
+    yy = (Ray - Epa*0.5)*sin(angle)
+    Fibres += ( xx,yy,SectionF, )
+
+GF=DEFI_GEOM_FIBRE(
+    INFO=1,
+    FIBRE=_F(GROUP_FIBRE='SECF', CARA='SURFACE',VALE=Fibres, COOR_AXE_POUTRE = (0., 0.,), ),
+)
+section = pi*(2.0*Ray-Epa)*Epa
+Inertie = pi*(Ray**4 - (Ray-Epa)**4)/4
+
+
+# AFFECTATION DES CARACTERISTIQUES DES ELEMENTS
+CAREL = AFFE_CARA_ELEM(
+    MODELE= MO,
+    INFO=1,
+    POUTRE= _F( GROUP_MA = ('TOUT',),
+                SECTION='GENERALE',
+                CARA=('A','AY','AZ', 'IY','IZ', 'JX','EY','EZ'),
+                VALE=(  section, 1.0, 1.0,
+                        Inertie, Inertie,
+                        Inertie*2.0, 0.0 , 0.0), ),
+    GEOM_FIBRE=GF,
+    MULTIFIBRE = _F(PREC_AIRE=1.84e-3,PREC_INERTIE=1.1e-03, GROUP_MA='TOUT', GROUP_FIBRE='SECF',),
+)
+
+########## CREATION DU CHAMP DE FLUENCE
+
+CHXN=CREA_CHAMP(  OPERATION='EXTR',
+                   TYPE_CHAM='NOEU_GEOM_R',
+                   NOM_CHAM='GEOMETRIE',
+                   MAILLAGE=MA
+                   )
+
+FLUXAX=DEFI_FONCTION(   NOM_PARA='X',
+                            VALE=( 0.,    1E-5,
+                                  4000., 1E-5,)
+                         )
+
+
+FLUX_Y=DEFI_FONCTION(   NOM_PARA='Y',
+                            VALE=( 0.,    1.,
+                                  100.,    1.,)
+                         )
+
+FLUXPL=DEFI_NAPPE(   NOM_PARA='Z',
+                         PARA=(0., 100.,),
+                         FONCTION=(FLUX_Y, FLUX_Y,)
+                      )
+
+#------------------------------------------------
+# CREATION DU CHAMP ASSOCIE A LA FONCTION FLUXAX
+#------------------------------------------------
+CH_FAX=CREA_CHAMP(  OPERATION='AFFE',
+                        TYPE_CHAM='NOEU_NEUT_F',
+                         MAILLAGE=MA,
+                        AFFE=_F( TOUT = 'OUI', NOM_CMP = 'X1', VALE_F = FLUXAX),
+                        INFO = 1
+                      )
+
+
+CH_FAX_R=CREA_CHAMP(  OPERATION='EVAL',
+                        TYPE_CHAM='NOEU_NEUT_R',
+                         CHAM_F=CH_FAX,
+                        CHAM_PARA=CHXN
+                       )
+
+#-----------------------------------------------
+# CREATION DU CHAMP ASSOCIE A LA FONCTION FLUXPL
+#-----------------------------------------------
+CH_FPL=CREA_CHAMP(  OPERATION='AFFE',
+                        TYPE_CHAM='NOEU_NEUT_F',
+                         MAILLAGE=MA,
+                        AFFE=_F( TOUT = 'OUI', NOM_CMP = 'X2', VALE_F = FLUXPL)
+                        )
+
+CH_FPL_R=CREA_CHAMP(  OPERATION='EVAL',
+                        TYPE_CHAM='NOEU_NEUT_R',
+                         CHAM_F=CH_FPL,
+                        CHAM_PARA=CHXN
+                       )
+
+#------------------
+# FONCTION PRODUIT
+#------------------
+MULT = FORMULE(VALE='X1*X2*INST',
+               NOM_PARA=['X1', 'X2', 'INST'],)
+
+CHRES=CREA_CHAMP( OPERATION='AFFE',
+                   TYPE_CHAM='NOEU_NEUT_F',
+                   MAILLAGE=MA,
+                   AFFE=_F( TOUT = 'OUI', NOM_CMP = 'X1', VALE_F = MULT)
+                  )
+
+#-----------------------------------------------------
+# CREATION DU CHAMP FLUENC1 ASSOCIE A LA LISTE LINST
+# LE CHAMP EST CALCULE POUR LES 5 PREMIERS INSTANTS
+#-----------------------------------------------------
+
+INST0_1=CREA_CHAMP( OPERATION='AFFE',
+                      TYPE_CHAM='NOEU_INST_R',
+                      MAILLAGE=MA,
+                      AFFE=_F( TOUT = 'OUI', NOM_CMP = 'INST', VALE = 0.0)
+                  )
+
+REST0_1=CREA_CHAMP( OPERATION='EVAL',
+                     TYPE_CHAM='NOEU_NEUT_R',
+                      CHAM_F=CHRES,
+                     CHAM_PARA=(CH_FAX_R,CH_FPL_R,INST0_1,)
+                    )
+
+RES00_1=CREA_CHAMP( OPERATION='ASSE',
+                     TYPE_CHAM='NOEU_IRRA_R',
+                      MAILLAGE=MA,
+                     ASSE=_F( TOUT = 'OUI', CHAM_GD = REST0_1,
+                     NOM_CMP = ('X1',),  NOM_CMP_RESU = ('IRRA',)),
+                     INFO=1,
+                    )
+
+INST1_1=CREA_CHAMP( OPERATION='AFFE',
+                      TYPE_CHAM='NOEU_INST_R',
+                      MAILLAGE=MA,
+                      AFFE=_F( TOUT = 'OUI', NOM_CMP = 'INST', VALE = 1.0)
+                  )
+
+REST1_1=CREA_CHAMP( OPERATION='EVAL',
+                     TYPE_CHAM='NOEU_NEUT_R',
+                      CHAM_F=CHRES,
+                     CHAM_PARA=(CH_FAX_R,CH_FPL_R,INST1_1,)
+                    )
+
+RES11_1=CREA_CHAMP( OPERATION='ASSE',
+                     TYPE_CHAM='NOEU_IRRA_R',
+                      MAILLAGE=MA,
+                     ASSE=_F( TOUT = 'OUI', CHAM_GD = REST1_1,
+                     NOM_CMP = ('X1',),  NOM_CMP_RESU = ('IRRA',)),
+                     INFO=1,
+                    )
+
+INST2_1=CREA_CHAMP( OPERATION='AFFE',
+                      TYPE_CHAM='NOEU_INST_R',
+                      MAILLAGE=MA,
+                      AFFE=_F( TOUT = 'OUI', NOM_CMP = 'INST', VALE = 864.99)
+                  )
+
+REST2_1=CREA_CHAMP( OPERATION='EVAL',
+                     TYPE_CHAM='NOEU_NEUT_R',
+                      CHAM_F=CHRES,
+                     CHAM_PARA=(CH_FAX_R,CH_FPL_R,INST2_1,)
+                    )
+
+RES22_1=CREA_CHAMP( OPERATION='ASSE',
+                     TYPE_CHAM='NOEU_IRRA_R',
+                      MAILLAGE=MA,
+                     ASSE=_F( TOUT = 'OUI', CHAM_GD = REST2_1,
+                     NOM_CMP = ('X1',),  NOM_CMP_RESU = ('IRRA',)),
+                     INFO=1,)
+
+INST3_1=CREA_CHAMP( OPERATION='AFFE',
+                      TYPE_CHAM='NOEU_INST_R',
+                      MAILLAGE=MA,
+                      AFFE=_F( TOUT = 'OUI', NOM_CMP = 'INST', VALE = 1728.98)
+                  )
+
+REST3_1=CREA_CHAMP( OPERATION='EVAL',
+                     TYPE_CHAM='NOEU_NEUT_R',
+                      CHAM_F=CHRES,
+                     CHAM_PARA=(CH_FAX_R,CH_FPL_R,INST3_1,)
+                    )
+
+RES33_1=CREA_CHAMP( OPERATION='ASSE',
+                     TYPE_CHAM='NOEU_IRRA_R',
+                      MAILLAGE=MA,
+                     ASSE=_F( TOUT = 'OUI', CHAM_GD = REST3_1,
+                     NOM_CMP = ('X1',),  NOM_CMP_RESU = ('IRRA',)),
+                     INFO=1,
+                    )
+
+INST4_1=CREA_CHAMP( OPERATION='AFFE',
+                      TYPE_CHAM='NOEU_INST_R',
+                      MAILLAGE=MA,
+                      AFFE=_F( TOUT = 'OUI', NOM_CMP = 'INST', VALE = 2592.97)
+                  )
+
+REST4_1=CREA_CHAMP( OPERATION='EVAL',
+                     TYPE_CHAM='NOEU_NEUT_R',
+                      CHAM_F=CHRES,
+                     CHAM_PARA=(CH_FAX_R,CH_FPL_R,INST4_1,)
+                    )
+
+RES44_1=CREA_CHAMP( OPERATION='ASSE',
+                     TYPE_CHAM='NOEU_IRRA_R',
+                      MAILLAGE=MA,
+                     ASSE=_F( TOUT = 'OUI', CHAM_GD = REST4_1,
+                     NOM_CMP = ('X1',),  NOM_CMP_RESU = ('IRRA',)),
+                     INFO=1,
+                    )
+
+INST5_1=CREA_CHAMP( OPERATION='AFFE',
+                      TYPE_CHAM='NOEU_INST_R',
+                      MAILLAGE=MA,
+                      AFFE=_F( TOUT = 'OUI', NOM_CMP = 'INST', VALE = 3456.96)
+                  )
+
+REST5_1=CREA_CHAMP( OPERATION='EVAL',
+                     TYPE_CHAM='NOEU_NEUT_R',
+                      CHAM_F=CHRES,
+                     CHAM_PARA=(CH_FAX_R,CH_FPL_R,INST5_1,)
+                    )
+
+RES55_1=CREA_CHAMP( OPERATION='ASSE',
+                     TYPE_CHAM='NOEU_IRRA_R',
+                      MAILLAGE=MA,
+                     ASSE=_F( TOUT = 'OUI', CHAM_GD = REST5_1,
+                     NOM_CMP = ('X1',),  NOM_CMP_RESU = ('IRRA',)),
+                     INFO=1,
+                    )
+
+FLUENC1=CREA_RESU(
+                      OPERATION='AFFE', TYPE_RESU='EVOL_VARC',
+                      NOM_CHAM='IRRA',AFFE=(
+                      _F( CHAM_GD = RES00_1, INST = 0.0),
+                      _F( CHAM_GD = RES11_1, INST = 1.0),
+                      _F( CHAM_GD = RES22_1, INST = 864.99),
+                      _F( CHAM_GD = RES33_1, INST = 1728.98),
+                      _F( CHAM_GD = RES44_1, INST = 2592.97),
+                      _F( CHAM_GD = RES55_1, INST = 3456.96),
+                      _F( CHAM_GD = RES55_1, INST = 5000.00))
+                     )
+#
+FON_T=DEFI_FONCTION(   NOM_PARA='X',
+                            NOM_RESU='TEMP',
+                            VALE=( 0., 299.85, 1., 299.85,))
+
+CHTEM=CREA_CHAMP( OPERATION='AFFE',
+                  TYPE_CHAM='NOEU_TEMP_F', MAILLAGE=MA,
+                           AFFE=_F(  TOUT = 'OUI',
+                                  NOM_CMP = 'TEMP',
+                                  VALE_F = FON_T)
+                       )
+
+CHTH=CREA_RESU(    OPERATION='AFFE', TYPE_RESU='EVOL_THER',
+                       NOM_CHAM='TEMP',AFFE=(
+                       _F(  CHAM_GD = CHTEM,
+                                 INST = 0.),
+                       _F(  CHAM_GD = CHTEM,
+                                 INST = 5000.))
+                   )
+
+FIN()

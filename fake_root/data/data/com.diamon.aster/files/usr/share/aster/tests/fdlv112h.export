@@ -1,0 +1,11 @@
+P time_limit 300
+P memory_limit 612
+P ncpus 1
+P mpi_nbcpu 1
+P mpi_nbnoeud 1
+P testlist verification sequential
+
+F comm fdlv112h.comm D 1
+F mail fdlv112h.mail D 20
+F nom  fdlv112d.py D 0
+

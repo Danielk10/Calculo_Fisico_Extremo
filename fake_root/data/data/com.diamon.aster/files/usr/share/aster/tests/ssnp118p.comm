@@ -1,0 +1,254 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2020 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET', ), DEBUG=_F(SDVERI='OUI'))
+
+from math import *
+
+tfin=10
+nbpas=10
+Gc = 0.9
+Sc = 1.1
+young  = 0.5
+dc = 2*Gc/Sc
+
+MA=LIRE_MAILLAGE(FORMAT='MED',UNITE=20,)
+
+MA=DEFI_GROUP(reuse=MA,
+              MAILLAGE=MA,
+              CREA_GROUP_NO=(
+                _F(GROUP_MA='GAUCHE',),
+                _F(GROUP_MA='DROITE',),
+              ),);
+
+# meme modelisation pour toutes les mailles
+MO=AFFE_MODELE(MAILLAGE=MA,
+               
+               AFFE=
+                _F(GROUP_MA = ('G_CUBE','DROITE','GAUCHE'),
+                   PHENOMENE = 'MECANIQUE',
+                   MODELISATION = 'D_PLAN'),
+               );
+# angle en radian
+THETA = 30.*pi/180.
+
+# formule analytique pour la fissure
+LN = FORMULE(VALE='X*cos(THETA)+Y*sin(THETA)-0.4',
+             THETA=THETA,
+             NOM_PARA=['X', 'Y'],)
+
+# definition de la fissure
+FISS=DEFI_FISS_XFEM(MAILLAGE=MA,
+                    TYPE_DISCONTINUITE='INTERFACE',
+                    DEFI_FISS=_F(FONC_LN=LN,),
+                    GROUP_MA_ENRI='G_CUBE',
+                    INFO=1,);
+
+# enrichissement du modele avec contact P2P1
+MODELEK=MODI_MODELE_XFEM(MODELE_IN=MO,
+                         FISSURE=FISS,
+                         CONTACT='STANDARD',
+                         );
+
+# definition du contact avec loi cohesive
+CTXFEM = DEFI_CONTACT(
+            MODELE         = MODELEK,
+            FORMULATION    = 'XFEM',
+            FROTTEMENT     = 'SANS',
+            ZONE=(
+                  _F(INTEGRATION='GAUSS',
+                     ORDRE_INT=2,
+                     ALGO_CONT='CZM',
+                     FISS_MAIT = FISS,
+                     RELATION='CZM_TAC_MIX',),),);
+
+
+# definition materiau inchangee
+MAT=DEFI_MATERIAU(
+     ELAS=_F(E =  young,
+             NU = 0.0),
+     RUPT_FRAG = _F(GC = Gc,
+                    SIGM_C = Sc,
+                    PENA_LAGR = 100.,
+                    RIGI_GLIS = 10.,),
+            );
+
+# affectation sur le modele enrichi
+CM=AFFE_MATERIAU(MAILLAGE=MA,
+                 MODELE=MODELEK,
+                 AFFE=_F(GROUP_MA = 'G_CUBE',
+                         MATER = MAT),
+                );
+
+# plus besoin d orientation par angles nautiques
+
+
+# liaison encastrement sur GROUP_MA
+LIAISON=AFFE_CHAR_MECA(
+  MODELE=MODELEK,
+  DDL_IMPO= (
+    _F(GROUP_NO='GAUCHE', DX=0., DY=0.),
+    _F(GROUP_NO='DROITE', DX=2.16506350946110, DY= 1.250),
+    )
+  )
+
+L_INST=DEFI_LIST_REEL(
+     DEBUT   = -1.,
+     INTERVALLE=(
+       _F( JUSQU_A = 0,       NOMBRE = 1 ),
+      _F( JUSQU_A = 0.0001,  NOMBRE = 1 ),
+      _F( JUSQU_A = tfin,     NOMBRE = nbpas ),
+      )
+     )
+
+FCT = DEFI_FONCTION(
+   NOM_PARA = 'INST',
+   VALE     = (-1, 0, 0,  1.E-8),
+   PROL_DROITE = 'LINEAIRE'
+   )
+
+#----------------------------------------------------------------------------------
+# CALCUL AVEC CHARGEMENT EN MODE I
+#-----------------------------------------------------------------------------------
+
+U_OUV=STAT_NON_LINE(
+   MODELE     = MODELEK,
+   CHAM_MATER = CM,
+   CONTACT = CTXFEM,
+   EXCIT      = (
+     _F(CHARGE = LIAISON , FONC_MULT = FCT),
+   ),
+   COMPORTEMENT  = _F(RELATION = 'ELAS', GROUP_MA = 'G_CUBE',),
+   INCREMENT  = _F(LIST_INST = L_INST, INST_FIN = 0.),
+   CONVERGENCE= _F(RESI_GLOB_RELA=1.E-6,
+                   ITER_GLOB_MAXI=100,
+                   ARRET='OUI',),
+   SOLVEUR = _F(METHODE = 'MUMPS', PCENT_PIVOT=100,),
+   NEWTON     = _F(MATRICE = 'TANGENTE', REAC_ITER=1),
+   )
+
+
+U_OUV = STAT_NON_LINE(
+   reuse = U_OUV,
+   ETAT_INIT  = _F(EVOL_NOLI = U_OUV),
+  MODELE = MODELEK,
+  CHAM_MATER = CM,
+  CONTACT = CTXFEM,
+  EXCIT = (
+    _F(CHARGE = LIAISON,TYPE_CHARGE='FIXE_PILO',),
+    ),
+   PILOTAGE   = _F(
+     SELECTION = 'RESIDU',
+     TYPE = 'PRED_ELAS',
+     GROUP_MA = 'PILOTE',
+     COEF_MULT = 10.,
+     ETA_PILO_R_MIN = 0.,
+     ),
+  COMPORTEMENT =_F(RELATION = 'ELAS', GROUP_MA = 'G_CUBE'),
+  INCREMENT = _F(
+    LIST_INST    = L_INST,
+    INST_FIN     = tfin,
+    ),
+  ARCHIVAGE = _F(LIST_INST = L_INST,),
+  CONVERGENCE=_F(RESI_GLOB_RELA=1.E-6,
+                 ITER_GLOB_MAXI=50,
+                 ARRET='OUI',),
+  SOLVEUR = _F(METHODE = 'MUMPS', PCENT_PIVOT=100),
+  NEWTON  = _F(
+    MATRICE   = 'TANGENTE',
+    REAC_ITER = 1,
+    ),
+  )
+# --- TESTS MODE I
+#
+FDX_OUV=RECU_FONCTION( RESULTAT=U_OUV,
+              NOM_CHAM='DEPL',NOM_CMP='DX',GROUP_NO='TOUTSEUL');
+
+TDX_OUV=CREA_TABLE(FONCTION=_F(FONCTION=FDX_OUV));
+
+FETA_OUV=RECU_FONCTION( RESULTAT=U_OUV,
+              NOM_PARA_RESU='ETA_PILOTAGE');
+
+TETA_OUV=CREA_TABLE(FONCTION=_F(FONCTION=FETA_OUV));
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           VALE_CALC=1.79522935553,
+           VALE_REFE=1.79523E+00,
+           NOM_PARA='DX',
+           TABLE=TDX_OUV,
+           FILTRE=_F(NOM_PARA='INST',
+                     VALE=4.0000600000000004,),
+           )
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           VALE_CALC=0.829180921336,
+           VALE_REFE=8.29181E-01,
+           NOM_PARA='ETA_PILO',
+           TABLE=TETA_OUV,
+           FILTRE=_F(NOM_PARA='INST',
+                     VALE=4.0000600000000004,),
+           )
+TEST_RESU(RESU=_F(INST=0,
+                  REFERENCE='ANALYTIQUE',
+                  GROUP_NO  = 'TOUTSEUL',
+                  RESULTAT=U_OUV,
+                  NOM_CHAM='DEPL',
+                  NOM_CMP='DX',
+                  VALE_CALC=2.16506350946E-08,
+                  VALE_REFE=2.16506E-08),
+          )
+
+TEST_RESU(RESU=_F(INST      = 2.00008E+00,
+                  REFERENCE='ANALYTIQUE',
+                  POINT=1,
+                  RESULTAT=U_OUV,
+                  NOM_CHAM='SIEF_ELGA',
+                  NOM_CMP='SIXX',
+                  VALE_CALC=0.737898743054,
+                  VALE_REFE=7.37899E-01,
+                  MAILLE='M32',),
+          )
+
+# pas de maille cohesive donc suppression test sur cette maille
+
+TEST_RESU(RESU=_F(INST=9.00001,
+                  REFERENCE='ANALYTIQUE',
+                  RESULTAT=U_OUV,
+                  NOM_CHAM='DEPL',
+                  NOEUD='N9',
+                  NOM_CMP='LAGS_C',
+                  VALE_CALC=0.347848803363,
+                  VALE_REFE=0.34784900000000002,),
+          )
+
+TEST_RESU(RESU=_F(INST=8.00002,
+                  REFERENCE='ANALYTIQUE',
+                  RESULTAT=U_OUV,
+                  NOM_CHAM='DEPL',
+                  NOEUD='N9',
+                  NOM_CMP='LAGS_F1',
+                  VALE_CALC=-1.87258042835E-15,
+                  VALE_REFE=0.0,
+                  CRITERE='ABSOLU',),
+          )
+
+# variables internes pas encore post-traitables avec X-FEM
+# voir xxmxme.f
+
+FIN()

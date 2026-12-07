@@ -1,0 +1,211 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+#       CAS_TEST SSNV209A: 2D, ELEMENTS Q4, METHODE CONTINUE
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET'),DEBUG=_F(SDVERI='OUI'))
+
+#......................................................
+#  CALCUL TEST ELEMENTS FINIS DE CONTACT 2D QUAD4
+#  ECRASEMENT D UN LOPIN FISSURE AVEC FROTTEMENT
+#......................................................
+
+MA=LIRE_MAILLAGE(FORMAT='MED',VERI_MAIL=_F(VERIF='OUI'),)
+
+MA=DEFI_GROUP(reuse =MA,
+                    MAILLAGE=MA,
+                    CREA_GROUP_NO=(_F(GROUP_MA='LCONTA',
+                                      OPTION='NOEUD_ORDO',
+                                      NOM='RELEVE',
+                                      GROUP_NO_ORIG='PPA',
+                                      GROUP_NO_EXTR='PPS',),
+                                   _F(NOM='NFISSU',
+                                      OPTION='PLAN',
+                                      POINT=(0.,0.),
+                                      VECT_NORMALE=(0.,1.),
+                                      PRECISION=1.E-6,),),);
+
+MO=AFFE_MODELE(MAILLAGE=MA,
+               AFFE=_F(TOUT = 'OUI',
+                       PHENOMENE = 'MECANIQUE',
+                       MODELISATION = 'D_PLAN',)
+              )
+
+MA=MODI_MAILLAGE(reuse=MA,
+                 MAILLAGE=MA,
+                 ORIE_PEAU=(_F(GROUP_MA_PEAU = 'LPRESV',),
+                               _F(GROUP_MA_PEAU = 'LPRESH',),
+                               _F(GROUP_MA_PEAU = 'LBLOCX',),
+                               _F(GROUP_MA_PEAU = 'LCONTA',),
+                               _F(GROUP_MA_PEAU = 'LBATI',),
+                               )
+                )
+
+MATPLA=DEFI_MATERIAU(ELAS=_F(E = 1.3E11,
+                             NU = 0.2,)
+                    )
+MATBAT=DEFI_MATERIAU(ELAS=_F(E = 1.3E16,
+                             NU = 0.0,)
+                    )
+CHMAT=AFFE_MATERIAU(MAILLAGE=MA,
+                    AFFE=(_F(GROUP_MA ='SPLAQ',
+                             MATER = MATPLA,),
+                          _F(GROUP_MA ='SBATI',
+                             MATER = MATBAT,),),
+                    )
+CHA1=AFFE_CHAR_MECA(MODELE=MO,
+                    DDL_IMPO=(_F(GROUP_MA = 'SBATI',  DX = 0.0, DY = 0.0,),
+                                    ),
+                    PRES_REP=(_F(GROUP_MA = 'LPRESV', PRES = 5.E07,),
+                              )
+                   )
+
+def pr(y) :
+   if y< 1.e-15 : return 0.E07
+   if y> 1.e-15 : return  15.E07
+   if y==1.e-15 : return  0.
+FCTPRES = FORMULE(VALE='pr(Y)',
+                  pr=pr,
+                  NOM_PARA=['X', 'Y'],)
+
+CHAF=AFFE_CHAR_MECA_F(MODELE=MO,
+                     PRES_REP=_F(GROUP_MA = ('LPRESH','LBLOCX',),
+                              PRES=FCTPRES,),);
+
+# ==================================================
+
+CHA2 = DEFI_CONTACT(MODELE         = MO,
+                    FORMULATION    = 'CONTINUE',
+                    FROTTEMENT     = 'COULOMB',
+                    ALGO_RESO_CONT = 'NEWTON',
+                    ALGO_RESO_GEOM = 'NEWTON',
+                    ALGO_RESO_FROT = 'NEWTON',
+                    ZONE =(
+                           _F(
+                             GROUP_MA_MAIT = 'LBATI',
+                             GROUP_MA_ESCL = 'LCONTA',
+                             APPARIEMENT   = 'MAIT_ESCL',
+                             CONTACT_INIT  = 'INTERPENETRE',
+                             SEUIL_INIT    = 1.,
+                             COULOMB       = 1.0,
+                             ADAPTATION    = 'TOUT',
+                             ),
+                          ),
+                    );
+
+
+RAMPE=DEFI_FONCTION(NOM_PARA='INST',
+                    PROL_GAUCHE='LINEAIRE',
+                    PROL_DROITE='LINEAIRE',
+                    VALE=(0.0,0.0,1.0,1.0,)
+                    )
+
+L_INST=DEFI_LIST_REEL(DEBUT=0.,
+                      INTERVALLE=_F(JUSQU_A = 1.0, NOMBRE = 1,)
+                      )
+
+#-----------------------------------------------------------
+#                   RESOLUTION
+#-----------------------------------------------------------
+
+U2M=STAT_NON_LINE(MODELE    = MO,
+                  CHAM_MATER = CHMAT,
+                  EXCIT      =(_F(CHARGE = CHA1,
+                                  FONC_MULT = RAMPE,),
+                               _F(CHARGE = CHAF,
+                                  FONC_MULT = RAMPE,),
+                               ),
+                  CONTACT    = CHA2,
+                  COMPORTEMENT  = _F(RELATION = 'ELAS',),
+                  NEWTON=_F(REAC_ITER=1),
+                  INCREMENT  = _F(LIST_INST = L_INST,),
+                  CONVERGENCE= _F(ARRET = 'OUI',
+                                 ITER_GLOB_MAXI = 50,
+                                 RESI_GLOB_RELA = 1.0E-6,),
+                  SOLVEUR=_F(METHODE='MUMPS',
+                         ),
+               )
+
+#----------------------------------------------
+#               TESTS NON- REGRESSION
+#----------------------------------------------
+
+TEST_RESU(RESU=(_F(GROUP_NO='PPR',
+                   INST=1.0,
+                   RESULTAT=U2M,
+                   NOM_CHAM='CONT_NOEU',
+                   NOM_CMP='JEU',
+                   VALE_CALC= 0.0E+00,
+                   CRITERE='ABSOLU',
+                   ),
+                _F(GROUP_NO='PPR',
+                   INST=1.0,
+                   RESULTAT=U2M,
+                   NOM_CHAM='CONT_NOEU',
+                   NOM_CMP='CONT',
+                   VALE_CALC=1.0,
+                   CRITERE='RELATIF',
+                   ),
+                _F(GROUP_NO='PPR',
+                   INST=1.0,
+                   RESULTAT=U2M,
+                   NOM_CHAM='CONT_NOEU',
+                   NOM_CMP='RN',
+                   VALE_CALC=1.04863767875E05,
+                   CRITERE='RELATIF',
+                   ),
+                _F(GROUP_NO='PPA',
+                   INST=1.0,
+                   RESULTAT=U2M,
+                   NOM_CHAM='DEPL',
+                   NOM_CMP='DX',
+                   VALE_CALC=2.84594384304E-05,
+                   ),
+                _F(GROUP_NO='PPB',
+                   INST=1.0,
+                   RESULTAT=U2M,
+                   NOM_CHAM='DEPL',
+                   NOM_CMP='DX',
+                   VALE_CALC=2.70792364103E-05,
+                   ),
+                _F(GROUP_NO='PPC',
+                   INST=1.0,
+                   RESULTAT=U2M,
+                   NOM_CHAM='DEPL',
+                   NOM_CMP='DX',
+                   VALE_CALC=2.27402555462E-05,
+                   ),
+                _F(GROUP_NO='PPD',
+                   INST=1.0,
+                   RESULTAT=U2M,
+                   NOM_CHAM='DEPL',
+                   NOM_CMP='DX',
+                   VALE_CALC=1.97270669318E-05,
+                   ),
+                _F(GROUP_NO='PPE',
+                   INST=1.0,
+                   RESULTAT=U2M,
+                   NOM_CHAM='DEPL',
+                   NOM_CMP='DX',
+                   VALE_CALC=1.53641594362E-05,
+                   ),
+                ),
+          )
+
+FIN()

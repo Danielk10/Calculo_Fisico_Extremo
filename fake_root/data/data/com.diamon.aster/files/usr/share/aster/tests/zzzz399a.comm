@@ -1,0 +1,274 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2020 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+from math import *
+
+# Hartree Atomic Units
+me = 1.0 # [m_e]
+e = 1.0 # [e]
+mp = 1837.0 # [m_e]
+ht = 1.0 # [hbar]
+a0 = 1.0 # [bohr]
+eps0 = 1.0/(4.0*pi)
+k = 1.0
+c1=ht**2/(2*me)
+om = sqrt(k/me)
+L=10.0 # [bohr]
+
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET'),)
+
+# Mesh
+MAILLAGE=LIRE_MAILLAGE(FORMAT='MED',)
+
+# Material - Rigidity
+NEUT3  = CREA_CHAMP(TYPE_CHAM='NOEU_NEUT_R', 
+                    OPERATION='AFFE',
+                    MAILLAGE=MAILLAGE,
+                    AFFE=_F(TOUT='OUI', NOM_CMP='X1', VALE=2.,),
+                   )
+LAMBDA_R = FORMULE(VALE='0.5*NEUT3',
+                   NOM_PARA='NEUT3',)
+RHOCP_R = FORMULE(VALE='0.5*NEUT3',
+                  NOM_PARA='NEUT3',)
+MAT_R    = DEFI_MATERIAU(THER_FO=_F( RHO_CP = RHOCP_R,LAMBDA = LAMBDA_R),)
+CHMAT_R  = AFFE_MATERIAU(MAILLAGE=MAILLAGE,AFFE=_F(TOUT= 'OUI', MATER= MAT_R),AFFE_VARC=_F(NOM_VARC='NEUT3', CHAM_GD=NEUT3,),)
+
+
+# Material - Mass
+LAMBDA_M = DEFI_CONSTANTE( VALE=1.0 )
+RHOCP_M = FORMULE(VALE='NEUT3',
+                  NOM_PARA='NEUT3',)
+MAT_M    = DEFI_MATERIAU(THER_FO=_F( RHO_CP = RHOCP_M,LAMBDA = LAMBDA_M),)
+FPOTV = FORMULE(VALE='0.5*k*(X**2)/c1',
+                k=k,
+                c1=c1,
+                NOM_PARA='X',)
+CHXY     = CREA_CHAMP(OPERATION='EXTR',TYPE_CHAM='NOEU_GEOM_R',NOM_CHAM='GEOMETRIE',MAILLAGE=MAILLAGE)
+CHFPOTV  = CREA_CHAMP(OPERATION='AFFE',TYPE_CHAM='NOEU_NEUT_F',MAILLAGE=MAILLAGE,AFFE= (_F(TOUT='OUI', NOM_CMP='X1',VALE_F=FPOTV,),))
+CHPOTV   = CREA_CHAMP(OPERATION='EVAL',TYPE_CHAM='NOEU_NEUT_R',CHAM_F=CHFPOTV, CHAM_PARA=CHXY )
+CHMAT_M  = AFFE_MATERIAU(MAILLAGE=MAILLAGE,AFFE=_F(TOUT= 'OUI', MATER= MAT_M),AFFE_VARC=_F(NOM_VARC='NEUT3', CHAM_GD=CHPOTV,),)
+
+# Compute
+MODE=AFFE_MODELE(MAILLAGE=MAILLAGE,
+                 AFFE=_F(TOUT='OUI',
+                         PHENOMENE='THERMIQUE',
+                         MODELISATION='PLAN',),)
+
+CONDLIM=AFFE_CHAR_THER(MODELE=MODE,
+                       TEMP_IMPO=(
+                                  _F(GROUP_MA='GF0',TEMP=0.0,),
+                                  _F(GROUP_MA='GFL',TEMP=0.0,)
+                                 ),
+                       )
+
+K_ELEM=CALC_MATR_ELEM(MODELE=MODE,
+                            CHAM_MATER=CHMAT_R,
+                               OPTION='RIGI_THER',
+                                CHARGE=CONDLIM 
+                                )
+
+MV_ELEM=CALC_MATR_ELEM(      MODELE=MODE,
+                            CHAM_MATER=CHMAT_M,
+                               OPTION='MASS_THER',
+                            INCR_INST= 1.0,
+                                )
+                                                        
+
+M_ELEM=CALC_MATR_ELEM(
+                      MODELE     = MODE,
+                      CHAM_MATER = CHMAT_R,
+                      OPTION     = 'MASS_THER',
+                      INCR_INST  = 1.0,
+                      )
+
+NUM=NUME_DDL(MATR_RIGI=K_ELEM)
+
+K_ASSE=ASSE_MATRICE( MATR_ELEM=K_ELEM,   NUME_DDL=NUM)
+
+MV_ASSE=ASSE_MATRICE( MATR_ELEM=MV_ELEM,   NUME_DDL=NUM)
+
+KMV_ASSE = COMB_MATR_ASSE(COMB_R = ( _F( MATR_ASSE = K_ASSE, COEF_R = 1.),
+                                     _F( MATR_ASSE= MV_ASSE, COEF_R = 1.),
+                                   )
+                         )
+
+
+M_ASSE=ASSE_MATRICE( MATR_ELEM=M_ELEM,   NUME_DDL=NUM)
+
+
+MODES = CALC_MODES(
+                   MATR_RIGI=KMV_ASSE,
+                   MATR_MASS=M_ASSE,
+                   OPTION='PLUS_PETITE',
+                   CALC_FREQ= _F( NMAX_FREQ = 5),
+                  )
+
+LIMODE = RECU_TABLE(CO=MODES,NOM_PARA = 'FREQ')
+
+TOLAM = FORMULE(VALE='(2*pi*FREQ)**2',
+                NOM_PARA='FREQ',)
+ENERGY = FORMULE(VALE='c1*LAMBDA',
+                 c1=c1,
+                 NOM_PARA='LAMBDA',)
+EXPECT = FORMULE(VALE='(NUME_ORDRE-1+0.5)*ht*om',
+                 ht=ht,
+                 om=om,
+                 NOM_PARA='NUME_ORDRE',)
+DIFF = FORMULE(VALE='ENERGY-EXPECT',
+               NOM_PARA=['ENERGY', 'EXPECT'],)
+
+LIMODE=CALC_TABLE(reuse =LIMODE,
+                  TABLE=LIMODE,
+                  ACTION=(
+                          _F(OPERATION='OPER',FORMULE=TOLAM,NOM_PARA='LAMBDA',),
+                          _F(OPERATION='OPER',FORMULE=ENERGY,NOM_PARA='ENERGY',),
+                          _F(OPERATION='OPER',FORMULE=EXPECT,NOM_PARA='EXPECT',),
+                          _F(OPERATION='OPER',FORMULE=DIFF,NOM_PARA='DIFF',),
+                        ),)
+
+IMPR_TABLE(TABLE=LIMODE)
+
+TEST_TABLE ( TABLE = LIMODE , NOM_PARA = 'DIFF', TYPE_TEST='MAX', REFERENCE = 'ANALYTIQUE', VALE_CALC = 3.01524E-04, PRECISION=5E-4, VALE_REFE = 0.0,CRITERE ='ABSOLU') 
+
+                             
+IMPR_RESU(FORMAT='MED',
+          RESU=_F(RESULTAT=MODES,),
+          )
+
+# test du mot-clé TOUT_PARA
+TABMODE = RECU_TABLE(CO=MODES,TOUT_PARA = 'OUI')
+IMPR_TABLE(UNITE=6, TABLE=TABMODE)
+
+TEST_TABLE ( TABLE = TABMODE , 
+             NOM_PARA = 'FREQ', 
+             VALE_CALC = 0.15919913067934227,
+             FILTRE=_F(NOM_PARA = 'NUME_ORDRE',
+                       VALE_I   = 1), 
+            )
+
+TEST_TABLE ( TABLE = TABMODE , 
+             NOM_PARA = 'NUME_MODE', 
+             VALE_CALC_I = 1,
+             FILTRE=_F(NOM_PARA = 'NUME_ORDRE',
+                       VALE_I   = 1), 
+            )
+
+TEST_TABLE ( TABLE = TABMODE , 
+             NOM_PARA = 'AMOR_GENE', 
+             VALE_CALC = 0. ,
+             ORDRE_GRANDEUR = 1.,
+             FILTRE=_F(NOM_PARA = 'NUME_ORDRE',
+                       VALE_I   = 1), 
+            )
+
+TEST_TABLE ( TABLE = TABMODE , 
+             NOM_PARA = 'AMOR_REDUIT', 
+             VALE_CALC = 0. ,
+             ORDRE_GRANDEUR = 1.,
+             FILTRE=_F(NOM_PARA = 'NUME_ORDRE',
+                       VALE_I   = 1), 
+            )
+
+TEST_TABLE ( TABLE = TABMODE , 
+             NOM_PARA = 'FACT_PARTICI_DX', 
+             VALE_CALC = 0. ,
+             ORDRE_GRANDEUR = 1.,
+             FILTRE=_F(NOM_PARA = 'NUME_ORDRE',
+                       VALE_I   = 1), 
+            )
+            
+TEST_TABLE ( TABLE = TABMODE , 
+             NOM_PARA = 'FACT_PARTICI_DY', 
+             VALE_CALC = 0. ,
+             ORDRE_GRANDEUR = 1.,
+             FILTRE=_F(NOM_PARA = 'NUME_ORDRE',
+                       VALE_I   = 1), 
+            )
+
+TEST_TABLE ( TABLE = TABMODE , 
+             NOM_PARA = 'FACT_PARTICI_DZ', 
+             VALE_CALC = 0. ,
+             ORDRE_GRANDEUR = 1.,
+             FILTRE=_F(NOM_PARA = 'NUME_ORDRE',
+                       VALE_I   = 1), 
+            )
+
+TEST_TABLE ( TABLE = TABMODE , 
+             NOM_PARA = 'MASS_EFFE_DX', 
+             VALE_CALC = 0. ,
+             ORDRE_GRANDEUR = 1.,
+             FILTRE=_F(NOM_PARA = 'NUME_ORDRE',
+                       VALE_I   = 1), 
+            )
+
+TEST_TABLE ( TABLE = TABMODE , 
+             NOM_PARA = 'MASS_EFFE_DY', 
+             VALE_CALC = 0. ,
+             ORDRE_GRANDEUR = 1.,
+             FILTRE=_F(NOM_PARA = 'NUME_ORDRE',
+                       VALE_I   = 1), 
+            )
+
+TEST_TABLE ( TABLE = TABMODE , 
+             NOM_PARA = 'MASS_EFFE_DZ', 
+             VALE_CALC = 0. ,
+             ORDRE_GRANDEUR = 1.,
+             FILTRE=_F(NOM_PARA = 'NUME_ORDRE',
+                       VALE_I   = 1), 
+            )
+
+TEST_TABLE ( TABLE = TABMODE , 
+             NOM_PARA = 'MASS_GENE', 
+             VALE_CALC = 0.17724552793739665 ,
+             FILTRE=_F(NOM_PARA = 'NUME_ORDRE',
+                       VALE_I   = 1), 
+            )
+
+TEST_TABLE ( TABLE = TABMODE , 
+             NOM_PARA = 'OMEGA2', 
+             VALE_CALC = 1.000555354683716 ,
+             FILTRE=_F(NOM_PARA = 'NUME_ORDRE',
+                       VALE_I   = 1), 
+            )
+
+TEST_TABLE ( TABLE = TABMODE , 
+             NOM_PARA = 'RIGI_GENE', 
+             VALE_CALC = 0.1773439620715138 ,
+             FILTRE=_F(NOM_PARA = 'NUME_ORDRE',
+                       VALE_I   = 1), 
+            )
+
+
+
+#COUP1=MACR_LIGN_COUPE( RESULTAT= MODES,
+#                      NOM_CHAM= 'DEPL',
+#                      LIGN_COUPE=   _F( NB_POINTS= 100,
+#                                         COOR_ORIG= ( -L/2, 0.0 ),
+#                                         COOR_EXTR= (  L/2,  0.0 ), ),)
+
+#X1   = RECU_FONCTION(TABLE=COUP1,  PARA_X='ABSC_CURV',PARA_Y='TEMP',FILTRE = _F(NOM_PARA='NUME_MODE', VALE_I=1))
+#X2   = RECU_FONCTION(TABLE=COUP1,  PARA_X='ABSC_CURV',PARA_Y='TEMP',FILTRE = _F(NOM_PARA='NUME_MODE', VALE_I=2))
+#X3   = RECU_FONCTION(TABLE=COUP1,  PARA_X='ABSC_CURV',PARA_Y='TEMP',FILTRE = _F(NOM_PARA='NUME_MODE', VALE_I=3))
+#X4   = RECU_FONCTION(TABLE=COUP1,  PARA_X='ABSC_CURV',PARA_Y='TEMP',FILTRE = _F(NOM_PARA='NUME_MODE', VALE_I=4))
+#X5   = RECU_FONCTION(TABLE=COUP1,  PARA_X='ABSC_CURV',PARA_Y='TEMP',FILTRE = _F(NOM_PARA='NUME_MODE', VALE_I=5))
+#                                         
+#IMPR_FONCTION(UNITE=38, FORMAT='XMGRACE',PILOTE='PNG',COURBE=(_F(MARQUEUR=0,FONCTION=X1),_F(MARQUEUR=0,FONCTION=X2),_F(MARQUEUR=0,FONCTION=X3),_F(MARQUEUR=0,FONCTION=X4),_F(MARQUEUR=0,FONCTION=X5)))
+
+FIN()

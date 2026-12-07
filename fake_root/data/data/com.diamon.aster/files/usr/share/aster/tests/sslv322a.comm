@@ -1,0 +1,440 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+# MODALISATION A : FEM (FISSURE MAILLEE)
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET'),DEBUG=_F(SDVERI='OUI'));
+
+# demi grand axe
+a=0.25
+
+# demi-petit axe
+b=0.2
+
+#rayon interne tube
+R1=1.
+
+#rayon externe tube
+R2=2.
+
+#demi-longueur tube
+L=6
+
+eps=1.e-3
+
+# attention, les groupes sont incomplets (maillage genere sous Salome avec le blocFissure)
+MA=LIRE_MAILLAGE(FORMAT='MED')
+
+# re construction dse groupes 'inter' et 'bas'
+MA=DEFI_GROUP(reuse =MA,
+              MAILLAGE=MA,
+              CREA_GROUP_MA=(
+                             _F(NOM='new_inter',UNION=('inter','faceCircPipe0','facePeau1')),
+                             _F(NOM='new_bas'  ,UNION=('bas'  ,'faceCircPipe1','facePeau0')),
+                            ),
+              )
+
+MA=DEFI_GROUP(reuse =MA,
+              MAILLAGE=MA,
+              DETR_GROUP_MA=(
+                             _F(NOM='inter',),
+                             _F(NOM='bas'  ,),
+                            ),
+              CREA_GROUP_MA=(
+                             _F(NOM='inter',UNION=('new_inter',)),
+                             _F(NOM='bas'  ,UNION=('new_bas',)),
+                            ),
+              )
+
+# creation des noeuds servant a bloquer les modes rigides
+MA=DEFI_GROUP(reuse =MA,
+                 MAILLAGE=MA,
+                 CREA_GROUP_NO=(
+                                 _F(NOM='A',OPTION='ENV_SPHERE',POINT=(R2, L, 0.),PRECISION=eps,RAYON=eps),
+                                 _F(NOM='B',OPTION='ENV_SPHERE',POINT=(-1.*R2, L, 0.),PRECISION=eps,RAYON=eps),
+                                ),
+                 INFO=2)
+
+MA=MODI_MAILLAGE(reuse=MA,
+                 MAILLAGE=MA,
+                 ORIE_PEAU=_F(GROUP_MA_PEAU=('inter','FACE1','FACE2'),),
+                 )
+
+# Barsoum
+MA=MODI_MAILLAGE(reuse=MA,
+                 MAILLAGE=MA,
+                 MODI_MAILLE=_F(OPTION='NOEUD_QUART',
+                                GROUP_MA_FOND='FONDFISS'))
+
+#IMPR_RESU(FORMAT='MED',UNITE=80,RESU=_F(MAILLAGE=MA))
+
+MOD=AFFE_MODELE(MAILLAGE=MA,
+                AFFE=_F(TOUT='OUI',
+                        PHENOMENE='MECANIQUE',
+                        MODELISATION='3D',),)
+
+
+ACIER=DEFI_MATERIAU(ELAS=_F(E=210000000000.0,
+                         NU=0.3,),)
+
+MATE=AFFE_MATERIAU(MAILLAGE=MA,
+                   AFFE=_F(TOUT='OUI',
+                           MATER=ACIER))
+
+
+CHAR=AFFE_CHAR_MECA(MODELE=MOD,
+                    DDL_IMPO=(
+                        _F(GROUP_NO='A',DZ=0.0,),
+                        _F(GROUP_NO='B',DZ=0.0,),
+                        _F(GROUP_MA='bas',DY=0.0,),
+                        ),
+                    LIAISON_DDL=( _F(GROUP_NO=('A','B',),
+                                      DDL=('DX','DX',),
+                                     COEF_MULT=(1,1,),
+                                     COEF_IMPO=0,),
+                        ),
+                    PRES_REP=( _F(GROUP_MA=('inter','FACE1','FACE2'),
+                                   PRES=1000000.0,),
+                        ),
+                    );
+
+RESU=MECA_STATIQUE(MODELE=MOD,
+                   CHAM_MATER=MATE,
+                   SOLVEUR=_F(METHODE='MUMPS'),
+                   EXCIT=_F(CHARGE=CHAR),
+                   )
+
+#IMPR_RESU(FORMAT='MED',UNITE=80,RESU=_F(RESULTAT=RESU))
+
+#-----------------------------------------------------------------------
+#-----------------------------------------------------------------------
+#                       POST-TRAITEMENT RUPTURE
+#-----------------------------------------------------------------------
+#-----------------------------------------------------------------------
+
+# rq : lorsque issue24582 sera corrigee, les valeurs des FICs produites
+#      par l'option 'CALC_K_G' seront modifiees (pour un mieux)
+
+# TAILLE DE MAILLE DANS LE TORE = RAYON DU TORE / NOMBRE DE COUCHES
+h=8e-3
+
+Fiss_01=DEFI_FOND_FISS(MAILLAGE=MA, SYME='NON',
+                       FOND_FISS=_F(GROUP_MA='FONDFISS',),
+                       LEVRE_SUP=_F(GROUP_MA='FACE1',),
+                       LEVRE_INF=_F(GROUP_MA='FACE2',),
+                       )
+# # POUR AFFICHER LES COORDONEES DES NOEUDS DU FOND
+# ff =  aster.getvectjev("Fiss_01 .FONDFISS       ")
+# nb_pt=len(ff)/4
+# for i in range(nb_pt) :
+#    coor = [ff[4*i], ff[4*i+1],ff[4*i+2],ff[4*i+3]]
+#    print coor
+
+rinf = 2.*h
+rsup = 4.*h
+
+# LISSAGE LEGENDRE
+CGKleg=CALC_G(RESULTAT=RESU,
+              OPTION=('G','K',),
+              THETA = _F(R_INF=rinf,
+                         R_SUP=rsup,
+                         FISSURE=Fiss_01,
+                         DISCRETISATION='LEGENDRE',
+                         ),)
+
+#LISSAGE LEGENDRE : INDEPENDANCE AU CHOIX DES COURONNES
+CGKleg2=CALC_G(RESULTAT=RESU,
+              OPTION=('G','K',),
+              THETA = _F(R_INF=1.*h,
+                         R_SUP=5.*h,
+                         FISSURE=Fiss_01,
+                         DISCRETISATION='LEGENDRE',
+                         ),)
+
+# 'CALC_K_G' LISSAGE LAGRANGE
+CGKlag=CALC_G(RESULTAT=RESU,
+              OPTION=('G','K',),
+              THETA = _F(R_INF=rinf,
+                         R_SUP=rsup,
+                         FISSURE=Fiss_01,
+                         DISCRETISATION='LINEAIRE',
+                         ),);
+
+#----------------------------------------------------------------------
+#               passage des FICs en MPa rac(m)
+#----------------------------------------------------------------------
+
+FK1MPA = FORMULE(VALE='1.e-6*K1',
+                 NOM_PARA='K1',)
+FK2MPA = FORMULE(VALE='1.e-6*K2',
+                 NOM_PARA='K2',)
+FK3MPA = FORMULE(VALE='1.e-6*K3',
+                 NOM_PARA='K3',)
+
+CGKleg=CALC_TABLE(reuse=CGKleg,
+                  TABLE=CGKleg,
+                  ACTION=(
+                          _F(OPERATION='OPER', NOM_PARA='K1_MPA', FORMULE=FK1MPA,),
+                          _F(OPERATION='OPER', NOM_PARA='K2_MPA', FORMULE=FK2MPA,),
+                          _F(OPERATION='OPER', NOM_PARA='K3_MPA', FORMULE=FK3MPA,),
+                         ),
+                 )
+
+CGKleg2=CALC_TABLE(reuse=CGKleg2,
+                   TABLE=CGKleg2,
+                   ACTION=(
+                           _F(OPERATION='OPER', NOM_PARA='K1_MPA', FORMULE=FK1MPA,),
+                           _F(OPERATION='OPER', NOM_PARA='K2_MPA', FORMULE=FK2MPA,),
+                           _F(OPERATION='OPER', NOM_PARA='K3_MPA', FORMULE=FK3MPA,),
+                          ),
+                  )
+
+CGKlag=CALC_TABLE(reuse=CGKlag,
+                  TABLE=CGKlag,
+                  ACTION=(
+                          _F(OPERATION='OPER', NOM_PARA='K1_MPA', FORMULE=FK1MPA,),
+                          _F(OPERATION='OPER', NOM_PARA='K2_MPA', FORMULE=FK2MPA,),
+                          _F(OPERATION='OPER', NOM_PARA='K3_MPA', FORMULE=FK3MPA,),
+                         ),
+                 )
+
+#----------------------------------------------------------------------
+#               TRACE DES COURBES G EN FONCTION DE ABS_CURV
+#----------------------------------------------------------------------
+
+
+#IMPR_TABLE(TABLE=CGKleg)
+#IMPR_TABLE(TABLE=CGlag)
+#IMPR_TABLE(TABLE=CGKlag)
+
+FCGKleg   = RECU_FONCTION(TABLE=CGKleg  , PARA_X='ABSC_CURV', PARA_Y='G',)
+FCGKleg2  = RECU_FONCTION(TABLE=CGKleg2 , PARA_X='ABSC_CURV', PARA_Y='G',)
+FCGKlag   = RECU_FONCTION(TABLE=CGKlag  , PARA_X='ABSC_CURV', PARA_Y='G',)
+FCGKlag  = RECU_FONCTION(TABLE=CGKlag , PARA_X='ABSC_CURV', PARA_Y='G',)
+
+FK1leg  = RECU_FONCTION(TABLE=CGKleg , PARA_X='ABSC_CURV', PARA_Y='K1_MPA',)
+FK1leg2 = RECU_FONCTION(TABLE=CGKleg2, PARA_X='ABSC_CURV', PARA_Y='K1_MPA',)
+FK1lag  = RECU_FONCTION(TABLE=CGKlag , PARA_X='ABSC_CURV', PARA_Y='K1_MPA',)
+FK2leg  = RECU_FONCTION(TABLE=CGKleg , PARA_X='ABSC_CURV', PARA_Y='K2_MPA',)
+FK2lag  = RECU_FONCTION(TABLE=CGKlag , PARA_X='ABSC_CURV', PARA_Y='K2_MPA',)
+FK3leg  = RECU_FONCTION(TABLE=CGKleg , PARA_X='ABSC_CURV', PARA_Y='K3_MPA',)
+FK3lag  = RECU_FONCTION(TABLE=CGKlag , PARA_X='ABSC_CURV', PARA_Y='K3_MPA',)
+
+# interpollation polynomiale (MS Excel) de la reference Murakami : G(s)
+def G_Murakami(x):
+    a4 =  6.283263E+02
+    a3 = -6.566832E+02
+    a2 =  2.494929E+02
+    a1 = -3.818541E+01
+    a0 =  8.632910E+00
+    return a4*x**4.+a3*x**3.+a2*x**2.+a1*x**1.+a0*x**0.
+s_deb = 0.
+s_fin = 0.354497665
+npt_s = 100
+s_Mur = [s_deb + ipt*(s_fin-s_deb)/npt_s for ipt in range(npt_s+1)]
+G_Mur = [G_Murakami(s) for s in s_Mur]
+
+IMPR_FONCTION(FORMAT='XMGRACE',
+              UNITE=31,
+              COURBE=(
+                      _F(FONCTION=FCGKleg,
+                         LEGENDE='CALC_G / LEGENDRE 5 / couronne 1',
+                         MARQUEUR=1,
+                         COULEUR=1),
+                      _F(FONCTION=FCGKleg2,
+                         LEGENDE='CALC_G / LEGENDRE 5 / couronne 2',
+                         MARQUEUR=2,
+                         COULEUR=2),
+                      _F(FONCTION=FCGKlag,
+                         LEGENDE='CALC_G / LAGRANGE / couronne 1',
+                         MARQUEUR=6,
+                         COULEUR=6),
+                      _F(FONCTION=FCGKlag,
+                         LEGENDE='CALC_K_G / LAGRANGE / couronne 1',
+                         MARQUEUR=7,
+                         COULEUR=7),
+                      _F(ABSCISSE=s_Mur,
+                         ORDONNEE=G_Mur,
+                         LEGENDE='Reference Murakami',
+                         MARQUEUR=0,
+                         COULEUR=8),
+                       ),
+              TITRE='sslv322a / taux de restitution d energie',
+              LEGENDE_X='s',
+              LEGENDE_Y='G',
+              );
+
+IMPR_FONCTION(FORMAT='XMGRACE',
+              UNITE=32,
+              COURBE=(
+                      _F(FONCTION=FK1leg,
+                         LEGENDE='CALC_K_G / LEGENDRE 5 / couronne 1',
+                         MARQUEUR=1,
+                         COULEUR=1),
+                      _F(FONCTION=FK1leg2,
+                         LEGENDE='CALC_K_G / LEGENDRE 5 / couronne 2',
+                         MARQUEUR=2,
+                         COULEUR=2),
+                      _F(FONCTION=FK1lag,
+                         LEGENDE='CALC_K_G / LAGRANGE / couronne 1',
+                         MARQUEUR=4,
+                         COULEUR=4),
+                       ),
+              TITRE='sslv322a / FICs (K1)',
+              LEGENDE_X='s',
+              LEGENDE_Y='K1',
+              );
+
+IMPR_FONCTION(FORMAT='XMGRACE',
+              UNITE=33,
+              COURBE=(
+                      _F(FONCTION=FK2leg,
+                         LEGENDE='CALC_K_G / LEGENDRE 5 / couronne 1',
+                         MARQUEUR=1,
+                         COULEUR=1),
+                      _F(FONCTION=FK2lag,
+                         LEGENDE='CALC_K_G / LAGRANGE / couronne 1',
+                         MARQUEUR=3,
+                         COULEUR=3),
+                       ),
+              TITRE='sslv322a / FICs (K2)',
+              LEGENDE_X='s',
+              LEGENDE_Y='K2',
+              );
+
+IMPR_FONCTION(FORMAT='XMGRACE',
+              UNITE=34,
+              COURBE=(
+                      _F(FONCTION=FK3leg,
+                         LEGENDE='CALC_K_G / LEGENDRE 5 / couronne 1',
+                         MARQUEUR=1,
+                         COULEUR=1),
+                      _F(FONCTION=FK3lag,
+                         LEGENDE='CALC_K_G / LAGRANGE / couronne 1',
+                         MARQUEUR=3,
+                         COULEUR=3),
+                       ),
+              TITRE='sslv322a / FICs (K3)',
+              LEGENDE_X='s',
+              LEGENDE_Y='K3',
+              );
+
+#----------------------------------------------------------------------
+#                       GRANDEURS TESTEES
+#----------------------------------------------------------------------
+
+# - le point d'abscisse curviligne s = 0.          correspond au point ou le front debouche
+# - le point d'abscisse curviligne s = 0.354497665 correspond au point ou le front est le plus profond
+#
+#   -> on teste la valeur de G aux points s = 0. et s = 0.354497665
+
+#----------------------------------------------------------------------
+# 1. LEGENDRE 5 FEM avec la couronne 1 est teste uniquement en non regression car ce sera la valeur
+#    de reference 'AUTRE_ASTER' pour tous les autres TEST_TABLE de cette modelisation (A) et des
+#    autres modelisations de ce cas-test
+#----------------------------------------------------------------------
+
+# attention : les valeurs de non regression sur G doivent etre identiques avec
+#             les options 'CALC_G' et 'CALC_K_G'
+
+TEST_TABLE(TABLE=CGKleg,
+           FILTRE=_F(NOM_PARA='ABSC_CURV',
+                     CRITERE='ABSOLU',
+                     PRECISION=1.E-11,
+                     VALE=0.0,),
+           NOM_PARA='G',
+           VALE_CALC=9.207608593956737,
+           )
+TEST_TABLE(TABLE=CGKleg,
+           FILTRE=_F(NOM_PARA='ABSC_CURV',
+                     VALE=0.354497665,),
+           NOM_PARA='G',
+           VALE_CALC=7.6168765141073775,
+           )
+
+TEST_TABLE(TABLE=CGKleg,
+           FILTRE=_F(NOM_PARA='ABSC_CURV',
+                     CRITERE='ABSOLU',
+                     PRECISION=1.E-11,
+                     VALE=0.0,),
+           NOM_PARA='K1_MPA',
+           VALE_CALC=1.0896309378433744,
+           )
+TEST_TABLE(TABLE=CGKleg,
+           FILTRE=_F(NOM_PARA='ABSC_CURV',
+                     VALE=0.354497665,),
+           NOM_PARA='K1_MPA',
+           VALE_CALC=1.4287099245443617,
+           )
+
+#----------------------------------------------------------------------
+# 2. LEGENDRE 5 : independance au choix des couronnes
+#----------------------------------------------------------------------
+
+TEST_TABLE(TABLE=CGKleg2,
+           FILTRE=_F(NOM_PARA='ABSC_CURV',
+                     CRITERE='ABSOLU',
+                     PRECISION=1.E-11,
+                     VALE=0.0,),
+           NOM_PARA='K1_MPA',
+           PRECISION=1.E-2,
+           REFERENCE='AUTRE_ASTER',
+           VALE_REFE=1.09075614797,
+           VALE_CALC=1.080677886193644,
+           )
+TEST_TABLE(TABLE=CGKleg2,
+           FILTRE=_F(NOM_PARA='ABSC_CURV',
+                     VALE=0.354497665,),
+           NOM_PARA='K1_MPA',
+           PRECISION=1.E-3,
+           REFERENCE='AUTRE_ASTER',
+           VALE_REFE=1.42890497938,
+           VALE_CALC=1.430175409194321,
+           )
+
+#----------------------------------------------------------------------
+# 3. LAGRANGE avec la couronne 1
+#----------------------------------------------------------------------
+
+# rq : LAGRANGE est mauvais au bord c'est pourqoi les PRECISION
+#      sont elevees
+
+TEST_TABLE(TABLE=CGKlag,
+           FILTRE=_F(NOM_PARA='ABSC_CURV',
+                     CRITERE='ABSOLU',
+                     PRECISION=1.E-11,
+                     VALE=0.0,),
+           NOM_PARA='G',
+           PRECISION=5E-2,
+           REFERENCE='AUTRE_ASTER',
+           VALE_REFE=9.21683395221,
+           VALE_CALC=8.923892622965406,
+           )
+TEST_TABLE(TABLE=CGKlag,
+           FILTRE=_F(NOM_PARA='ABSC_CURV',
+                     VALE=0.354497665,),
+           NOM_PARA='G',
+           PRECISION=3.E-2,
+           REFERENCE='AUTRE_ASTER',
+           VALE_REFE=7.61774576541,
+           VALE_CALC=7.483465763711272,
+           )
+
+
+FIN()

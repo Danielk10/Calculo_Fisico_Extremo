@@ -1,0 +1,31 @@
+# Configuration file created by waf using data/wscript
+# Libraries, compilers are not relevant
+#
+# orbinitref: tells to asrun that the option `--ORBInitRef=value` is supported
+#
+BUILD_TYPE     | env     | -     | waf nocopy nosuperv noresu use_numthreads orbinitref
+ENV_SH         | env     | -     | profile.sh
+ADDMEM         | memory  | -     | 1024
+DEFS           | defined | -     | PYTHONDIR PYTHONARCHDIR ASTER_HAVE_64_BITS ASTER_PLATFORM_POSIX ASTER_PLATFORM_LINUX64 ASTER_HDF_HID_SIZE ASTER_HAVE_HDF5 ASTER_MED_INT_SIZE ASTER_MED_IDT_SIZE ASTER_MED_VERSION_MAJOR ASTER_MED_VERSION_MINOR ASTER_MED_VERSION_RELEASE ASTER_HAVE_MED ASTER_HAVE_METIS ASTER_MUMPS_VERSION ASTER_MUMPS_INT_SIZE ASTER_HAVE_MUMPS ASTER_HAVE_SCOTCH ASTER_INT4_SIZE ASTER_C_FORTRAN_INT4 ASTER_INT_SIZE ASTER_C_FORTRAN_INT ASTER_LOGICAL_SIZE ASTER_REAL4_SIZE ASTER_C_FORTRAN_REAL4 ASTER_REAL8_SIZE ASTER_C_FORTRAN_REAL8 ASTER_COMPLEX_SIZE ASTER_C_STRING_SIZE ASTER_BLAS_INT_SIZE ASTER_STRINGIFY_USE_QUOTES ASTER_HAVE_BACKTRACE ASTER_C_FORTRAN_LOGICAL ASTER_ENABLE_PROC_STATUS
+#
+BIN_NODBG      | bin     | -     | /data/data/com.termux/files/usr/bin/python3.11
+BIN_DBG        | bin     | -     | /data/data/com.termux/files/usr/bin/python3.11
+#
+# for as_run --make_shared...
+F90            | compil  | -     | /data/data/com.termux/files/usr/bin/gfortran
+OPTF90_O       | compil  | -     | -fPIC -O2 -B/data/data/com.termux/files/home/ld_wrapper -ffile-prefix-map=/data/data/com.termux/files/home/fake_root= -fdefault-integer-8 -fallow-argument-mismatch -fopenmp -DASTER_HAVE_OPENMP -I/data/data/com.termux/files/home/fake_root/data/data/com.diamon.aster/files/usr/include_seq -I/data/data/com.termux/files/home/fake_root/data/data/com.diamon.aster/files/usr/include -I/data/data/com.termux/files/usr/include -I/data/data/com.termux/files/home/aster-deps/boost/include -I/data/data/com.termux/files/usr/lib/python3.11/site-packages/numpy/core/include -DIDXTYPEWIDTH=64 -DAdd_ -DH5_USE_110_API -DM_MMAP_THRESHOLD=-1 -I/data/data/com.termux/files/usr/include/python3.11 -I/data/data/com.termux/files/usr/include/python3.11 -I/data/data/com.termux/files/usr/include/python3.11 -fPIC -Wimplicit-interface -Wintrinsic-shadow -fno-aggressive-loop-optimizations -ffree-line-length-none -Werror -fPIC
+#
+# for as_run --messages, --get, --show..., and astout
+SRCFOR         | src     | -     | /data/data/com.termux/files/home/src-15.5.0/bibfor
+SRCC           | src     | -     | /data/data/com.termux/files/home/src-15.5.0/bibc
+SRCPY          | src     | -     | /data/data/com.diamon.aster/files/usr/lib/aster/code_aster/Utilities
+SRCCATA        | src     | -     | /data/data/com.termux/files/home/src-15.5.0/catalo
+SRCCAPY        | src     | -     | /data/data/com.termux/files/home/src-15.5.0/catapy
+SRCTEST        | src     | -     | $ASTER_VERSION_DIR/tests
+SRCTEST        | src     | -     | $ASTER_VERSION_DIR/tests_data
+SRCMAT         | src     | -     | /data/data/com.termux/files/home/src-15.5.0/../data/materiau
+SRCHIST        | src     | -     | /data/data/com.termux/files/home/src-15.5.0/histor
+#
+REPOUT         | exec    | -     | $ASTER_ROOT/outils
+REPMAT         | exec    | -     | $ASTER_VERSION_DIR/materiau
+REPDEX         | exec    | -     | $ASTER_VERSION_DIR/datg

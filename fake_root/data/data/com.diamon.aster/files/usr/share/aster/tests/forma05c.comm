@@ -1,0 +1,171 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET'),DEBUG=_F(SDVERI='OUI'))
+
+# MODELIDATION C : X-FEM 2D
+
+#----------------------------------------------
+#                MAILLAGE, MODELE INITIAL
+#----------------------------------------------
+
+MA = LIRE_MAILLAGE(FORMAT='MED', UNITE=20);
+
+MA = MODI_MAILLAGE(reuse=MA, 
+                   MAILLAGE=MA, 
+                   ORIE_PEAU=_F(GROUP_MA_PEAU=('HAUT', 'BAS'),),);
+
+MO = AFFE_MODELE(MAILLAGE=MA,
+                 AFFE=_F(MODELISATION='D_PLAN', 
+                         PHENOMENE='MECANIQUE', 
+                         TOUT='OUI'),);
+
+#----------------------------------------------
+#                MATERIAU
+#----------------------------------------------
+
+MAT = DEFI_MATERIAU(ELAS=_F(E=2.1e+11, NU=0.3),);
+
+MATE = AFFE_MATERIAU(MAILLAGE=MA,
+                     AFFE=_F(MATER=MAT, 
+                             TOUT='OUI'),);
+
+#----------------------------------------------
+#               FISSURES ET ELEMENTS X-FEM
+#----------------------------------------------
+
+FISS = DEFI_FISS_XFEM(MAILLAGE=MA,
+                      DEFI_FISS=_F(FORM_FISS='DEMI_DROITE',
+                                   PFON=(0.1, 0.0, 0.0),
+                                   DTAN=(1.0, 0.0, 0.0),),);
+
+MOXFEM = MODI_MODELE_XFEM(MODELE_IN=MO, FISSURE=FISS,);
+
+#----------------------------------------------
+#               CHARGEMENTS
+#----------------------------------------------
+
+CHAR = AFFE_CHAR_MECA(MODELE=MOXFEM,
+                      DDL_IMPO=(_F(GROUP_NO='HAUT_G',DX=0.0, DY=0.0,), 
+                                _F(GROUP_NO='HAUT_D',DY=0.0, ),),
+                      PRES_REP=_F(GROUP_MA=('HAUT','BAS'),PRES=-10e6,),);
+
+#----------------------------------------------
+#               RESOLUTION
+#----------------------------------------------
+
+RESU = MECA_STATIQUE(MODELE=MOXFEM,
+                     CHAM_MATER=MATE, 
+                     EXCIT=_F(CHARGE=CHAR),);
+
+#------------------------------------------------------------------------
+# POST-TRAITEMENT : MAILLAGE FISSURE et DEPLACEMENTS POUR LE MAILLAGE FISSURE
+#------------------------------------------------------------------------
+
+MA_VISU = POST_MAIL_XFEM(MODELE=MOXFEM);
+
+MO_VISU = AFFE_MODELE(MAILLAGE=MA_VISU,
+                      AFFE=_F(MODELISATION='D_PLAN',
+                              PHENOMENE='MECANIQUE', 
+                              TOUT='OUI'),);
+
+RES_VISU = POST_CHAM_XFEM(MODELE_VISU=MO_VISU, RESULTAT=RESU);
+
+RES_VISU = CALC_CHAMP(reuse=RES_VISU,
+                      RESULTAT=RES_VISU,
+                      CONTRAINTE='SIGM_NOEU',
+                      CRITERES='SIEQ_NOEU',);
+
+IMPR_RESU(FORMAT='MED', RESU=_F(RESULTAT=RES_VISU), UNITE=80);
+
+#------------------------------------------------------------------------
+#               POST-TRAITEMENT de G et K
+#------------------------------------------------------------------------
+
+G = CALC_G_XFEM(RESULTAT=RESU,
+           THETA=_F(FISSURE=FISS, 
+                    R_INF=0.04, 
+                    R_SUP=0.1),
+           OPTION='CALC_G',);
+
+IMPR_TABLE(TABLE=G);
+
+GK = CALC_G_XFEM(RESULTAT=RESU,
+            THETA=_F(FISSURE=FISS, 
+                     R_INF=0.04, 
+                     R_SUP=0.1),
+            OPTION='CALC_K_G',);
+
+IMPR_TABLE(TABLE=GK);
+
+K = POST_K1_K2_K3(RESULTAT=RESU,
+                  FISSURE=FISS,
+                  ABSC_CURV_MAXI=0.1,);
+
+IMPR_TABLE(TABLE=K);
+
+# tests sur G
+Gref = 192
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=4.E-3,
+           VALE_CALC=191.276968611,
+           VALE_REFE=192,
+           NOM_PARA='G',
+           TABLE=G,)
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=4.E-3,
+           VALE_CALC=191.276968611,
+           VALE_REFE=192,
+           NOM_PARA='G',
+           TABLE=GK,)
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=4.E-3,
+           VALE_CALC=192.008638299,
+           VALE_REFE=192,
+           NOM_PARA='G_IRWIN',
+           TABLE=GK,)
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=0.02,
+           VALE_CALC=188.418285544,
+           VALE_REFE=192,
+           NOM_PARA='G',
+           TABLE=K,)
+
+# tests sur K1
+K1ref = 6.65e6
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=3.E-3,
+           VALE_CALC=6.65655152566E6,
+           VALE_REFE=6.650000E6,
+           NOM_PARA='K1',
+           TABLE=GK,)
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=1.E-2,
+           VALE_CALC=6.59394677871E6,
+           VALE_REFE=6.650000E6,
+           NOM_PARA='K1',
+           TABLE=K,)
+
+FIN()

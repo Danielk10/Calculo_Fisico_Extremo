@@ -1,0 +1,207 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2020 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+# person_in_charge: mohamed-amine.hassini at edf.fr
+#
+
+DEBUT(CODE=_F(
+              NIV_PUB_WEB='INTERNET',
+              ),
+              DEBUG=_F(SDVERI='OUI'),);
+
+from math import *
+
+ALPHA = -90.0
+BETA  = 30.0
+GAMMA = 60.0
+COSA = cos(ALPHA*pi/180 )
+SINA = sin(ALPHA*pi/180 )
+COSB = cos(BETA *pi/180 )
+SINB = sin(BETA *pi/180 )
+COSG = cos(GAMMA*pi/180 )
+SING = sin(GAMMA*pi/180 )
+
+MA=LIRE_MAILLAGE(FORMAT="ASTER",);
+
+MO=AFFE_MODELE(MAILLAGE=MA,
+               AFFE=_F(GROUP_MA=('P1'),
+                       PHENOMENE='MECANIQUE',
+                       MODELISATION='2D_DIS_T',),);
+
+CARNS_G=AFFE_CARA_ELEM(
+   MODELE=MO,INFO=2,
+   DISCRET_2D=(
+      _F(CARA='K_T_N',
+         GROUP_MA='P1',
+         REPERE='GLOBAL',
+         SYME='NON',
+         VALE=(
+         COSA*COSB*(COSA*COSB+(SING*SINB*COSA-COSG*SINA))+(SING*SINB*COSA-COSG*SINA)*(SING*SINB*COSA-COSG*SINA),
+         COSB*SINA*(COSA*COSB+(SING*SINB*COSA-COSG*SINA))+(COSG*COSA+SING*SINB*SINA)*(SING*SINB*COSA-COSG*SINA),
+         COSA*COSB*(COSB*SINA+(COSG*COSA+SING*SINB*SINA))+(SING*SINB*COSA-COSG*SINA)*(COSG*COSA+SING*SINB*SINA),
+         COSB*SINA*(COSB*SINA+(COSG*COSA+SING*SINB*SINA))+(COSG*COSA+SING*SINB*SINA)*(COSG*COSA+SING*SINB*SINA),
+         ),),
+   ),
+)
+
+CARNS_L=AFFE_CARA_ELEM(
+   MODELE=MO,INFO=2,
+   DISCRET_2D=(
+      _F(CARA='K_T_N', GROUP_MA='P1', REPERE='LOCAL', SYME='NON', VALE=(1,0,1,1,),),
+   ),
+   ORIENTATION=_F(GROUP_MA='P1',
+                  CARA='ANGL_NAUT',
+                  VALE=(ALPHA,BETA,GAMMA,),),
+)
+
+MAT=DEFI_MATERIAU( ELAS=_F(E=1, NU=.3, RHO=1,),);
+
+AFMA=AFFE_MATERIAU(
+   MAILLAGE=MA,
+   AFFE=_F(TOUT='OUI', MATER=MAT,),)
+
+
+DEPL=AFFE_CHAR_MECA(
+   MODELE=MO,
+   DDL_IMPO=(
+      _F( GROUP_NO='P1', DX=2.0 , DY=1.0),
+   ),
+)
+
+FORC=AFFE_CHAR_MECA(
+   MODELE=MO,
+   FORCE_NODALE=(
+      _F( GROUP_NO='P1', FY=1.0 ),
+   ),
+)
+
+RDEPNS_G=MECA_STATIQUE(
+   MODELE=MO,
+   CHAM_MATER=AFMA,
+   CARA_ELEM=CARNS_G,
+   EXCIT=_F(CHARGE=DEPL,),
+)
+RDEPNS_G=CALC_CHAMP(reuse =RDEPNS_G,
+                 RESULTAT=RDEPNS_G,
+                 FORCE='REAC_NODA');
+
+TEST_RESU(RESU=(_F(NUME_ORDRE=1,
+                   GROUP_NO='P1',
+                   REFERENCE='ANALYTIQUE',
+                   RESULTAT=RDEPNS_G,
+                   NOM_CHAM='REAC_NODA',
+                   NOM_CMP='DX',
+                   VALE_CALC=0.283493649,
+                   VALE_REFE=0.28349999999999997,),
+                _F(NUME_ORDRE=1,
+                   GROUP_NO='P1',
+                   REFERENCE='ANALYTIQUE',
+                   RESULTAT=RDEPNS_G,
+                   NOM_CHAM='REAC_NODA',
+                   NOM_CMP='DY',
+                   VALE_CALC=0.013461894,
+                   VALE_REFE=0.01346,),
+                ),
+          )
+
+RFORNS_G=MECA_STATIQUE(
+   MODELE=MO,
+   OPTION='SANS',
+   CHAM_MATER=AFMA,
+   CARA_ELEM=CARNS_G,
+   EXCIT=_F(CHARGE=FORC,),
+)
+
+TEST_RESU(RESU=(_F(NUME_ORDRE=1,
+                   GROUP_NO='P1',
+                   REFERENCE='ANALYTIQUE',
+                   RESULTAT=RFORNS_G,
+                   NOM_CHAM='DEPL',
+                   NOM_CMP='DX',
+                   VALE_CALC=1.154700538,
+                   VALE_REFE=1.1547000000000001,),
+                _F(NUME_ORDRE=1,
+                   GROUP_NO='P1',
+                   REFERENCE='ANALYTIQUE',
+                   RESULTAT=RFORNS_G,
+                   NOM_CHAM='DEPL',
+                   NOM_CMP='DY',
+                   VALE_CALC=1.333333333,
+                   VALE_REFE=1.3332999999999999,),
+                ),
+          )
+
+RDEPNS_L=MECA_STATIQUE(
+   MODELE=MO,
+   CHAM_MATER=AFMA,
+   CARA_ELEM=CARNS_L,
+   EXCIT=_F(CHARGE=DEPL,),
+)
+
+RDEPNS_L=CALC_CHAMP(reuse =RDEPNS_L,
+                 RESULTAT=RDEPNS_L,
+                 FORCE='REAC_NODA');
+
+TEST_RESU(RESU=(_F(NUME_ORDRE=1,
+                   GROUP_NO='P1',
+                   REFERENCE='ANALYTIQUE',
+                   RESULTAT=RDEPNS_L,
+                   NOM_CHAM='REAC_NODA',
+                   NOM_CMP='DX',
+                   VALE_CALC=0.283493649,
+                   VALE_REFE=0.28349999999999997,),
+                _F(NUME_ORDRE=1,
+                   GROUP_NO='P1',
+                   REFERENCE='ANALYTIQUE',
+                   RESULTAT=RDEPNS_L,
+                   NOM_CHAM='REAC_NODA',
+                   NOM_CMP='DY',
+                   VALE_CALC=0.013461894,
+                   VALE_REFE=0.01346,),
+                ),
+          )
+
+RFORNS_L=MECA_STATIQUE(
+   MODELE=MO,
+   OPTION='SANS',
+   CHAM_MATER=AFMA,
+   CARA_ELEM=CARNS_L,
+   EXCIT=_F(CHARGE=FORC,),
+)
+
+TEST_RESU(RESU=(_F(NUME_ORDRE=1,
+                   GROUP_NO='P1',
+                   REFERENCE='ANALYTIQUE',
+                   RESULTAT=RFORNS_L,
+                   NOM_CHAM='DEPL',
+                   NOM_CMP='DX',
+                   VALE_CALC=1.154700538,
+                   VALE_REFE=1.1547000000000001,),
+                _F(NUME_ORDRE=1,
+                   GROUP_NO='P1',
+                   REFERENCE='ANALYTIQUE',
+                   RESULTAT=RFORNS_L,
+                   NOM_CHAM='DEPL',
+                   NOM_CMP='DY',
+                   VALE_CALC=1.333333333,
+                   VALE_REFE=1.3332999999999999,),
+                ),
+          )
+
+FIN();

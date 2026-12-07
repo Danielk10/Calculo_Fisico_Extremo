@@ -1,0 +1,191 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET'))
+
+M=LIRE_MAILLAGE(VERI_MAIL=_F(VERIF='OUI'),FORMAT='MED')
+
+M=MODI_MAILLAGE(reuse=M,
+                MAILLAGE=M,
+                ORIE_PEAU=_F(GROUP_MA_PEAU = ( 'SINF_F','IINF_F' ),),);
+
+MO=AFFE_MODELE(MAILLAGE=M,
+               
+               AFFE=_F( GROUP_MA = ('MA','SINF_F','IINF_F',),
+                        PHENOMENE = 'MECANIQUE',
+                        MODELISATION = '3D', ))
+
+MA=DEFI_MATERIAU(ELAS=_F(E = 2.E11,
+                         NU = 0.3,),);
+
+    
+M=DEFI_GROUP(reuse=M,   
+             MAILLAGE=M,
+             CREA_GROUP_NO=(_F(  GROUP_MA = 'SINF_F',),
+                            _F(  GROUP_MA = 'IINF_F',),
+                         _F( NOM='CLX1',
+                             OPTION='ENV_SPHERE',
+                                POINT=[0., 10. , 10.],
+                                PRECISION=1e-8,
+                                RAYON=1e-8),
+                         _F( NOM='CLX2',
+                             OPTION='ENV_SPHERE',
+                                POINT=[0., -10. , 10.],
+                                PRECISION=1e-8,
+                                RAYON=1e-8),                            
+                         _F( NOM='CLY1',
+                             OPTION='ENV_SPHERE',
+                                POINT=[10., 0. , 10.],
+                                PRECISION=1e-8,
+                                RAYON=1e-8),                            
+                         _F( NOM='CLY2',
+                             OPTION='ENV_SPHERE',
+                                POINT=[-10., 0. , 10.],
+                                PRECISION=1e-8,
+                                RAYON=1e-8),
+                         ) ,
+                   INFO =2 );
+                                        
+
+FF=DEFI_FISS_XFEM(MAILLAGE=M,
+                  DEFI_FISS=_F(FORM_FISS='ELLIPSE',
+                               DEMI_GRAND_AXE=2.0,
+                               DEMI_PETIT_AXE=2.0,
+                               CENTRE=(0,0,0),
+                               VECT_X=(1,0,0),
+                               VECT_Y=(0,1,0),
+                              ),
+                 );
+               
+               
+MOX=MODI_MODELE_XFEM(MODELE_IN=MO,FISSURE=FF)
+
+CM=AFFE_MATERIAU(MAILLAGE=M,
+                 AFFE=_F(TOUT = 'OUI',
+                         MATER = MA,),);              
+
+CH=AFFE_CHAR_MECA(MODELE=MOX,
+                  DDL_IMPO=(
+                         _F(  GROUP_NO = 'CLX1',        DX = 0.,    ),
+                         _F(  GROUP_NO = 'CLX2',        DX = 0.,   ),
+                         _F(  GROUP_NO = 'CLY1',        DY = 0.,    ),
+                         _F(  GROUP_NO = 'CLY2',        DY = 0.,    ),
+                      _F(  GROUP_NO = 'SINF_F',      DZ = 0.,),
+                          ),
+                      PRES_REP=(
+                         _F(  GROUP_MA = 'IINF_F',   PRES = -1.E6, ),)
+                   );
+                 
+                 
+RESU=MECA_STATIQUE(MODELE=MOX,
+                   CHAM_MATER=CM,
+                   EXCIT=_F(  CHARGE = CH,   ) )
+
+GLOC=CALC_G_XFEM(RESULTAT=RESU,
+            INST = 0,
+            OPTION='CALC_K_G',
+            THETA=_F(FISSURE=FF,R_INF=0.3,
+                                R_SUP=0.8,
+                                NB_POINT_FOND = 16),
+                     LISSAGE=_F(LISSAGE_G='LAGRANGE',
+                                LISSAGE_THETA='LAGRANGE'),
+                     INFO = 2);
+
+
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=0.05,
+           VALE_CALC=11.765731245611631,
+           VALE_REFE=11.58648,
+           NOM_PARA='G',
+           TABLE=GLOC,
+           FILTRE=_F(NOM_PARA='NUM_PT',
+                     VALE_I=3,),
+           )
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=0.01,
+           VALE_CALC=11.537057288150427,
+           VALE_REFE=11.58648,
+           NOM_PARA='G',
+           TABLE=GLOC,
+           FILTRE=_F(NOM_PARA='NUM_PT',
+                     VALE_I=8,),
+           )
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=0.065,
+           VALE_CALC=10.878328926623045,
+           VALE_REFE=11.58648,
+           NOM_PARA='G',
+           TABLE=GLOC,
+           FILTRE=_F(NOM_PARA='NUM_PT',
+                     VALE_I=11,),
+           )
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=0.02,
+           VALE_CALC=11.450682055417737 ,
+           VALE_REFE=11.58648,
+           NOM_PARA='G',
+           TABLE=GLOC,
+           FILTRE=_F(NOM_PARA='NUM_PT',
+                     VALE_I=15,),
+           )
+
+TEST_TABLE(VALE_CALC=11.765731245611631,
+           NOM_PARA='G',
+           TYPE_TEST='MAX',
+           TABLE=GLOC,
+           )
+
+TEST_TABLE(VALE_CALC=10.14376437877956,
+           NOM_PARA='G',
+           TYPE_TEST='MIN',
+           TABLE=GLOC,
+           )
+
+#------------------------------------------------------------------------
+#------------------------------------------------------------------------
+# POST-TRAITEMENT : MAILLAGE FISSURE et DEPLACEMENTS POUR LE MAILLAGE FISSURE
+#------------------------------------------------------------------------
+#------------------------------------------------------------------------
+
+MA_XFEM=POST_MAIL_XFEM(MODELE=MOX,INFO=2);
+
+
+MOD_VISU=AFFE_MODELE(MAILLAGE=MA_XFEM,
+                   AFFE=_F(TOUT='OUI',
+                          PHENOMENE='MECANIQUE',
+                          MODELISATION='3D',),
+                          );
+
+
+RES_XFEM=POST_CHAM_XFEM(RESULTAT=RESU,
+                     MODELE_VISU=MOD_VISU,
+                     INFO=2,
+                     );
+                               
+IMPR_RESU(FORMAT='MED',
+             UNITE=80,
+         RESU=_F(RESULTAT=RES_XFEM,),); 
+                  
+FIN( )
+#
+#

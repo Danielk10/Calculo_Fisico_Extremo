@@ -1,0 +1,580 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+# DE LA FISSURE (CALCUL G,K1,K2 )
+#
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET'),DEBUG=_F(SDVERI='OUI'))
+
+MA=LIRE_MAILLAGE(FORMAT='MED',  )
+
+MO=AFFE_MODELE(  MAILLAGE=MA,
+                             AFFE=_F( TOUT = 'OUI',
+                                   PHENOMENE = 'MECANIQUE',
+                                   MODELISATION = 'C_PLAN'))
+
+MAT=DEFI_MATERIAU(ELAS=_F(  E = 200000., NU = 0.3, RHO = 0., ALPHA = 0.))
+
+CHMAT=AFFE_MATERIAU(  MAILLAGE=MA,AFFE=_F(  TOUT = 'OUI',MATER = MAT))
+
+# --- CHARGEMENTS FONCTIONS ------------------------------------------
+
+ZERO = FORMULE(VALE='0.',
+               NOM_PARA=['X', 'Y'],)
+FCONT = FORMULE(VALE='(X-100.0)/37.5',
+                NOM_PARA=['X', 'Y'],)
+
+CHPRES=AFFE_CHAR_MECA_F(  MODELE=MO,DDL_IMPO=(
+                              _F(  GROUP_NO = 'GRNM5', DY = ZERO),
+                                       _F(  NOEUD = 'N451', DX = ZERO)),
+                              PRES_REP=_F(  GROUP_MA = 'GRMA4',
+                                         PRES = FCONT)
+                           )
+
+CHFCONT=AFFE_CHAR_MECA_F(  MODELE=MO,DDL_IMPO=(
+                                 _F(  GROUP_NO = 'GRNM5', DY = ZERO),
+                                          _F(  NOEUD = 'N451', DX = ZERO)),
+                            FORCE_CONTOUR=_F(  GROUP_MA = 'GRMA4',
+                                            FY = FCONT)
+                           )
+
+# ---------------------------------------------------------------------
+
+RESU1=MECA_STATIQUE(   MODELE=MO,   CHAM_MATER=CHMAT,
+                          EXCIT=_F( CHARGE = CHPRES))
+
+RESU2=MECA_STATIQUE(   MODELE=MO,   CHAM_MATER=CHMAT,
+                          EXCIT=_F( CHARGE = CHFCONT))
+
+
+# ---------------------------------------------------------------------
+
+
+
+
+
+
+
+FOND=DEFI_FOND_FISS( MAILLAGE=MA,
+                       FOND_FISS=_F( GROUP_NO = 'GRNO9'),
+                       SYME='OUI',
+                       LEVRE_SUP=_F(MAILLE='M306'),
+)
+
+# ---- G, K1 ET K2 AVEC CHARGEMENT PRES_REP  ----------------------
+
+GPRES1=CALC_G(      RESULTAT=RESU1,
+                    THETA=_F(
+                             R_INF=22.04078,
+                             FISSURE=FOND,
+                             R_SUP=30.,),
+                    OPTION='G',
+
+              )
+              
+GKPRES1=CALC_G(     RESULTAT=RESU1,
+                    THETA=_F(  R_INF = 22.04078,
+                               R_SUP = 30.,
+                               FISSURE=FOND),
+                    OPTION='K')
+
+GPRES2=CALC_G(      RESULTAT=RESU1,
+                    THETA=_F(
+                             R_INF=15.3061094,
+                             FISSURE=FOND,
+                             R_SUP=22.04078,),
+                    OPTION='G',
+    )
+                             
+GKPRES2=CALC_G(     RESULTAT=RESU1,
+                    THETA=_F( R_SUP = 22.04078,
+                              R_INF = 15.3061094,
+                              FISSURE=FOND),
+                    OPTION='K')
+
+GPRES3=CALC_G(      RESULTAT=RESU1,
+                    THETA=_F(
+                             R_INF=9.79591846,
+                             FISSURE=FOND,
+                             R_SUP=15.3061094,),
+                    OPTION='G',
+              )
+                             
+
+GKPRES3=CALC_G(     RESULTAT=RESU1,
+                    THETA=_F( R_INF = 9.79591846,
+                              R_SUP = 15.3061094,
+                              FISSURE=FOND),
+                    OPTION='K')
+
+GPRES4=CALC_G(      RESULTAT=RESU1,
+                    THETA=_F(
+                             R_INF=5.510197639,
+                             FISSURE=FOND,
+                             R_SUP=9.79591846,),
+                    OPTION='G',
+    )
+                             
+GKPRES4=CALC_G(     RESULTAT=RESU1,
+                    THETA=_F( R_SUP = 9.79591846,
+                              R_INF = 5.510197639,
+                              FISSURE=FOND),
+                    OPTION='K')
+
+GPRES5=CALC_G(      RESULTAT=RESU1,
+                    THETA=_F(
+                             R_INF=2.448979377,
+                             FISSURE=FOND,
+                             R_SUP=5.510197639,),
+                    OPTION='G',
+               )
+
+GKPRES5=CALC_G(     RESULTAT=RESU1,
+                    THETA=_F( R_INF = 2.448979377,
+                              R_SUP = 5.510197639,
+                              FISSURE=FOND),
+                    OPTION='K')
+
+GPRES6=CALC_G(      RESULTAT=RESU1,
+                    THETA=_F(
+                             R_INF=0.61225116,
+                             FISSURE=FOND,
+                             R_SUP=2.448979377,),
+                    OPTION='G',
+              )
+
+GKPRES6=CALC_G(     RESULTAT=RESU1,
+                    THETA=_F(R_SUP = 2.448979377,
+                             R_INF = 0.61225116,
+                             FISSURE=FOND),
+                    OPTION='K')
+
+# ---- G, K1 ET K2 AVEC CHARGEMENT FORCE_CONTOUR --------------------
+
+GFCON1=CALC_G(      RESULTAT=RESU2,
+                    THETA=_F(
+                             R_INF=22.04078,
+                             FISSURE=FOND,
+                             R_SUP=30.,),
+                    OPTION='G',
+              )
+
+GKFCON1=CALC_G(     RESULTAT=RESU2,
+                    THETA=_F(  R_INF = 22.04078,
+                               R_SUP = 30.,
+                               FISSURE=FOND),
+                    OPTION='K')
+
+GFCON2=CALC_G(      RESULTAT=RESU2,
+                    THETA=_F(
+                             R_INF=22.04078,
+                             FISSURE=FOND,
+                             R_SUP=30.,),
+                    OPTION='G',
+              )
+
+GKFCON2=CALC_G(     RESULTAT=RESU2,
+                    THETA=_F( R_SUP = 22.04078,
+                               R_INF = 15.3061094,
+                               FISSURE=FOND),
+                    OPTION='K')
+
+GFCON3=CALC_G(      RESULTAT=RESU2,
+                    THETA=_F(
+                             R_INF=9.79591846,
+                             FISSURE=FOND,
+                             R_SUP=15.3061094,),
+                    OPTION='G',
+              )
+
+GKFCON3=CALC_G(     RESULTAT=RESU2,
+                    THETA=_F( R_INF = 9.79591846,
+                              R_SUP = 15.3061094,
+                              FISSURE=FOND),
+                    OPTION='K')
+
+GFCON4=CALC_G(      RESULTAT=RESU2,
+                    THETA=_F(
+                             R_INF=5.510197639,
+                             FISSURE=FOND,
+                             R_SUP=9.79591846,),
+                    OPTION='G',
+              )
+
+GKFCON4=CALC_G(     RESULTAT=RESU2,
+                    THETA=_F( R_SUP = 9.79591846,
+                              R_INF = 5.510197639,
+                              FISSURE=FOND),
+                    OPTION='K')
+
+GFCON5=CALC_G(      RESULTAT=RESU2,
+                    THETA=_F(
+                             R_INF=2.448979377,
+                             FISSURE=FOND,
+                             R_SUP=5.510197639,),
+                    OPTION='G',
+              )
+
+GKFCON5=CALC_G(     RESULTAT=RESU2,
+                    THETA=_F( R_INF = 2.448979377,
+                              R_SUP = 5.510197639,
+                              FISSURE=FOND),
+                    OPTION='K')
+
+GFCON6=CALC_G(      RESULTAT=RESU2,
+                    THETA=_F(
+                             R_INF=0.61225116,
+                             FISSURE=FOND,
+                             R_SUP=2.448979377,),
+                    OPTION='G',
+              )
+
+GKFCON6=CALC_G(     RESULTAT=RESU2,
+                    THETA=_F( R_SUP = 2.448979377,
+                              R_INF = 0.61225116,
+                              FISSURE=FOND),
+                    OPTION='K')
+
+TEST_TABLE(PRECISION=5.0000000000000001E-3,
+           VALE_CALC=0.00060223657092,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G',
+           TABLE=GPRES1,)
+
+
+TEST_TABLE(PRECISION=5.4999999999999997E-3,
+           VALE_CALC=0.00060327445374,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G_IRWIN',
+           TABLE=GKPRES1,)
+
+TEST_TABLE(PRECISION=5.0000000000000001E-3,
+           VALE_CALC=10.9843020146,
+           VALE_REFE=10.949999999999999,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='K1',
+           TABLE=GKPRES1,)
+
+TEST_TABLE(CRITERE='ABSOLU',
+           VALE_CALC=0.,
+
+           NOM_PARA='K2',
+           TABLE=GKPRES1,)
+
+TEST_TABLE(PRECISION=5.0000000000000001E-3,
+           VALE_CALC=0.000602229372226,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G',
+           TABLE=GPRES2,)
+
+
+TEST_TABLE(PRECISION=5.4999999999999997E-3,
+           VALE_CALC=0.000603262002742,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G_IRWIN',
+           TABLE=GKPRES2,)
+
+TEST_TABLE(PRECISION=5.0000000000000001E-3,
+           VALE_CALC=10.9841886614,
+           VALE_REFE=10.949999999999999,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='K1',
+           TABLE=GKPRES2,)
+
+TEST_TABLE(CRITERE='ABSOLU',
+           VALE_CALC=0.,
+
+           NOM_PARA='K2',
+           TABLE=GKPRES2,)
+
+TEST_TABLE(PRECISION=5.0000000000000001E-3,
+           VALE_CALC=0.000602218822018,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G',
+           TABLE=GPRES3,)
+
+TEST_TABLE(PRECISION=5.4999999999999997E-3,
+           VALE_CALC=0.000603246568299,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G_IRWIN',
+           TABLE=GKPRES3,)
+
+TEST_TABLE(PRECISION=0.050000000000000003,
+           VALE_CALC=10.9840481454,
+           VALE_REFE=10.949999999999999,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='K1',
+           TABLE=GKPRES3,)
+
+TEST_TABLE(CRITERE='ABSOLU',
+           VALE_CALC=0.,
+
+           NOM_PARA='K2',
+           TABLE=GKPRES3,)
+
+TEST_TABLE(PRECISION=5.0000000000000001E-3,
+           VALE_CALC=0.00060216563233,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G',
+           TABLE=GPRES4,)
+
+TEST_TABLE(PRECISION=5.4999999999999997E-3,
+           VALE_CALC=0.000603184342345,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G_IRWIN',
+           TABLE=GKPRES4,)
+
+TEST_TABLE(PRECISION=0.050000000000000003,
+           VALE_CALC=10.9834816187,
+           VALE_REFE=10.949999999999999,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='K1',
+           TABLE=GKPRES4,)
+
+TEST_TABLE(CRITERE='ABSOLU',
+           VALE_CALC=0.,
+
+           NOM_PARA='K2',
+           TABLE=GKPRES4,)
+
+TEST_TABLE(PRECISION=5.0000000000000001E-3,
+           VALE_CALC=0.00060192213725,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G',
+           TABLE=GPRES5,)
+
+TEST_TABLE(PRECISION=5.4999999999999997E-3,
+           VALE_CALC=0.000602911062315,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G_IRWIN',
+           TABLE=GKPRES5,)
+
+TEST_TABLE(PRECISION=0.050000000000000003,
+           VALE_CALC=10.9809932366,
+           VALE_REFE=10.949999999999999,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='K1',
+           TABLE=GKPRES5,)
+
+TEST_TABLE(CRITERE='ABSOLU',
+           VALE_CALC=0.,
+
+           NOM_PARA='K2',
+           TABLE=GKPRES5,)
+
+TEST_TABLE(PRECISION=1.E-2,
+           VALE_CALC=0.000599946064473,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G',
+           TABLE=GPRES6,)
+
+TEST_TABLE(PRECISION=5.4999999999999997E-3,
+           VALE_CALC=0.000600666312872,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G_IRWIN',
+           TABLE=GKPRES6,)
+
+TEST_TABLE(PRECISION=0.050999999999999997,
+           VALE_CALC=10.9605320388,
+           VALE_REFE=10.949999999999999,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='K1',
+           TABLE=GKPRES6,)
+
+TEST_TABLE(CRITERE='ABSOLU',
+           VALE_CALC=0.,
+
+           NOM_PARA='K2',
+           TABLE=GKPRES6,)
+
+TEST_TABLE(PRECISION=5.0000000000000001E-3,
+           VALE_CALC=0.00060223657092,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G',
+           TABLE=GFCON1,)
+
+TEST_TABLE(PRECISION=5.4999999999999997E-3,
+           VALE_CALC=0.00060327445374,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G_IRWIN',
+           TABLE=GKFCON1,)
+
+TEST_TABLE(PRECISION=5.0000000000000001E-3,
+           VALE_CALC=10.9843020146,
+           VALE_REFE=10.949999999999999,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='K1',
+           TABLE=GKFCON1,)
+
+TEST_TABLE(CRITERE='ABSOLU',
+           VALE_CALC=0.,
+
+           NOM_PARA='K2',
+           TABLE=GKFCON1,)
+
+TEST_TABLE(PRECISION=5.0000000000000001E-3,
+           VALE_CALC=0.00060223657092,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G',
+           TABLE=GFCON2,)
+
+TEST_TABLE(PRECISION=5.4999999999999997E-3,
+           VALE_CALC=0.000603262002742,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G_IRWIN',
+           TABLE=GKFCON2,)
+
+TEST_TABLE(PRECISION=5.0000000000000001E-3,
+           VALE_CALC=10.9841886614,
+           VALE_REFE=10.949999999999999,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='K1',
+           TABLE=GKFCON2,)
+
+TEST_TABLE(CRITERE='ABSOLU',
+           VALE_CALC=0.,
+
+           NOM_PARA='K2',
+           TABLE=GKFCON2,)
+
+TEST_TABLE(PRECISION=5.0000000000000001E-3,
+           VALE_CALC=0.000602218822018,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G',
+           TABLE=GFCON3,)
+
+TEST_TABLE(PRECISION=5.4999999999999997E-3,
+           VALE_CALC=0.000603246568299,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G_IRWIN',
+           TABLE=GKFCON3,)
+
+TEST_TABLE(PRECISION=0.050000000000000003,
+           VALE_CALC=10.9840481454,
+           VALE_REFE=10.949999999999999,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='K1',
+           TABLE=GKFCON3,)
+
+TEST_TABLE(CRITERE='ABSOLU',
+           VALE_CALC=0.,
+
+           NOM_PARA='K2',
+           TABLE=GKFCON3,)
+
+TEST_TABLE(PRECISION=5.0000000000000001E-3,
+           VALE_CALC=0.00060216563233,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G',
+           TABLE=GFCON4,)
+
+TEST_TABLE(PRECISION=5.4999999999999997E-3,
+           VALE_CALC=0.000603184342345,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G_IRWIN',
+           TABLE=GKFCON4,)
+
+TEST_TABLE(PRECISION=0.050000000000000003,
+           VALE_CALC=10.9834816187,
+           VALE_REFE=10.949999999999999,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='K1',
+           TABLE=GKFCON4,)
+
+TEST_TABLE(CRITERE='ABSOLU',
+           VALE_CALC=0.,
+
+           NOM_PARA='K2',
+           TABLE=GKFCON4,)
+
+TEST_TABLE(PRECISION=5.0000000000000001E-3,
+           VALE_CALC=0.00060192213725,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G',
+           TABLE=GFCON5,)
+
+TEST_TABLE(PRECISION=5.0000000000000001E-3,
+           VALE_CALC=0.000602911062315,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G_IRWIN',
+           TABLE=GKFCON5,)
+
+TEST_TABLE(PRECISION=0.050000000000000003,
+           VALE_CALC=10.9809932366,
+           VALE_REFE=10.949999999999999,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='K1',
+           TABLE=GKFCON5,)
+
+TEST_TABLE(CRITERE='ABSOLU',
+           VALE_CALC=0.,
+
+           NOM_PARA='K2',
+           TABLE=GKFCON5,)
+
+TEST_TABLE(PRECISION=1.E-2,
+           VALE_CALC=0.000599946064473,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G',
+           TABLE=GFCON6,)
+
+TEST_TABLE(PRECISION=5.0000000000000001E-3,
+           VALE_CALC=0.000600666312872,
+           VALE_REFE=5.9999999999999995E-4,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='G_IRWIN',
+           TABLE=GKFCON6,)
+
+TEST_TABLE(PRECISION=0.050999999999999997,
+           VALE_CALC=10.9605320388,
+           VALE_REFE=10.949999999999999,
+           REFERENCE='NON_DEFINI',
+           NOM_PARA='K1',
+           TABLE=GKFCON6,)
+
+TEST_TABLE(CRITERE='ABSOLU',
+           VALE_CALC=0.,
+
+           NOM_PARA='K2',
+           TABLE=GKFCON6,)
+
+FIN( )
+#

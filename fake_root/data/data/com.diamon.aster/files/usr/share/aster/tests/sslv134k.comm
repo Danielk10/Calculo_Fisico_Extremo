@@ -1,0 +1,150 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET'), DEBUG=_F(SDVERI='OUI'))
+
+MA=LIRE_MAILLAGE(VERI_MAIL=_F(VERIF='OUI'),FORMAT='MED',)
+
+MA=DEFI_GROUP( reuse=MA,   MAILLAGE=MA,
+                     CREA_GROUP_NO=_F(
+                      GROUP_MA = ('LP8P9', 'LP8P9S', 'LP0P11', 'LP0P8', 'LP0P8S',))
+                 )
+
+MAT=DEFI_MATERIAU(ELAS=_F(  E = 2.E11,
+                             NU = 0.3,
+                             ALPHA = 0.,
+                             RHO = 7850,
+                     ) )
+
+CHMAT=AFFE_MATERIAU(  MAILLAGE=MA,
+                       AFFE=_F(  TOUT = 'OUI',
+                              MATER = MAT) )
+
+LINST = DEFI_LIST_REEL   ( DEBUT      =  0.,
+                           INTERVALLE =_F (JUSQU_A= 1.0, NOMBRE = 1   )
+                                         );
+
+FISS=DEFI_FOND_FISS(MAILLAGE=MA,SYME='NON',
+                    FOND_FISS=_F( GROUP_NO = ('P0',)),
+                    LEVRE_SUP=_F(  GROUP_MA = 'LP0P8'),
+                    LEVRE_INF=_F(  GROUP_MA = 'LP0P8S'),
+                   )
+
+RSUP=0.25
+RINF=0.05
+
+# ---------------
+# VALEUR DE REFERENCE MILIEU INFINI : G=145.6
+GLOC=11.58648
+K1=1.595769E6
+
+# POUR UN RADIAN
+GREF=23.17296
+
+###MODELISATION AXIS_INCO_
+MO = [None]*2
+SYME = [None]*2
+PRESS = [None]*2
+CHAMD = [None]*2
+THETA = [None]*2
+G0 = [None]*2
+GK0 = [None]*2
+GREF_CALC = [None]*2
+GREF_CALC = [23.596101090925938,23.593751954610312]
+GLOC_CALC = [11.798050545462969,11.796875977305156]
+K1_CALC = [1647041.1466479977,1646863.9737626186]
+
+MO[0]=AFFE_MODELE(  MAILLAGE=MA,
+                      AFFE=_F(  TOUT = 'OUI',
+                             PHENOMENE = 'MECANIQUE',
+                             MODELISATION = 'AXIS_INCO_UPG') )
+
+MO[1]=AFFE_MODELE(  MAILLAGE=MA,
+                      AFFE=_F(  TOUT = 'OUI',
+                             PHENOMENE = 'MECANIQUE',
+                             MODELISATION = 'AXIS_INCO_UP') )
+
+
+for i in range(2):
+   SYME[i]=AFFE_CHAR_MECA(  MODELE=MO[i],
+                           DDL_IMPO=(
+                         _F(  GROUP_NO = ('LP8P9', 'LP8P9S',), DX = 0.),
+                         _F(  GROUP_NO = 'LP0P11',  DY = 0.))
+                         )
+
+   PRESS[i]=AFFE_CHAR_MECA(    MODELE=MO[i],
+                        FORCE_CONTOUR=(
+                  _F(  GROUP_MA = 'LP9P10',  FY = 1.E6),
+                  _F(  GROUP_MA = 'LP9P10S', FY = -1.E6))
+                          )
+
+   CHAMD[i] = STAT_NON_LINE (  MODELE     =   MO[i],
+                        CHAM_MATER =   CHMAT,
+                         EXCIT=(
+                              _F( CHARGE = PRESS[i]),
+                              _F( CHARGE = SYME[i] )),
+                        COMPORTEMENT  =_F ( RELATION     = 'ELAS',
+                                         DEFORMATION  = 'PETIT',
+                                         TOUT         = 'OUI'    ),
+                        INCREMENT  =_F ( LIST_INST    = LINST, ),
+                        CONVERGENCE = _F(
+                              RESI_GLOB_MAXI=1e-07,
+                              ITER_GLOB_MAXI = 15,
+                  ),
+                        NEWTON     =_F ( REAC_INCR    = 1 ))
+
+   CHAMD[i] =CALC_CHAMP(reuse=CHAMD[i],CONTRAINTE=('SIGM_ELNO'),RESULTAT=CHAMD[i])
+
+
+   G0[i]=CALC_G(RESULTAT=CHAMD[i],
+                INST = 1,
+                THETA=_F(
+                         R_INF=RINF,
+                         FISSURE=FISS,
+                         R_SUP=RSUP,),
+                OPTION='G_EPSI'
+                )
+
+
+   GK0[i]=CALC_G(THETA=_F(FISSURE=FISS,
+                          R_INF = RINF,
+                          R_SUP = RSUP,),
+                RESULTAT=CHAMD[i],
+                INST = 1,
+                OPTION='K')
+
+   IMPR_TABLE(TABLE=GK0[i],),
+
+   TEST_TABLE(TABLE=G0[i],
+              NOM_PARA='G_EPSI',
+              REFERENCE='ANALYTIQUE',
+              VALE_CALC=GLOC_CALC[i],
+              VALE_REFE=GLOC,
+              PRECISION=0.02)
+
+
+   TEST_TABLE(TABLE=GK0[i],
+              NOM_PARA='K1',
+              REFERENCE='ANALYTIQUE',
+              VALE_CALC=K1_CALC[i],
+              VALE_REFE=K1,
+              PRECISION=0.035)
+
+FIN()
+#

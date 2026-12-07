@@ -1,0 +1,233 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+# MODELISATION AXISYMETRIQUE
+#
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET'),DEBUG=_F(SDVERI='OUI'))
+
+M=LIRE_MAILLAGE(FORMAT='MED',);
+DEFI_GROUP(reuse = M, MAILLAGE=M, CREA_GROUP_NO=_F(NOM='GN3', NOEUD='N3'))
+#--------------------------------------------------------------------
+#               DEBUT DU THERMIQUE                                  #
+#--------------------------------------------------------------------
+
+MOTH=AFFE_MODELE(MAILLAGE=M,
+                 
+                 AFFE=_F(TOUT='OUI',
+                         PHENOMENE='THERMIQUE',
+                         MODELISATION='AXIS',),);
+
+MATH=DEFI_MATERIAU(THER=_F(LAMBDA=1.0,
+                           RHO_CP=0.0,),);
+
+CMTH=AFFE_MATERIAU(MAILLAGE=M,
+                   AFFE=_F(TOUT='OUI',
+                           MATER=MATH,),);
+
+CHTH=AFFE_CHAR_THER(MODELE=MOTH,
+                    TEMP_IMPO=(_F(GROUP_NO='GRNO3',
+                                  TEMP=0.0,),
+                               _F(NOEUD='N3',
+                                  TEMP=-1.0,),
+                               _F(GROUP_NO='GRNO5',
+                                  TEMP=-1.0,),),);
+
+METH=CALC_MATR_ELEM(OPTION='RIGI_THER',
+                    MODELE=MOTH,
+                    CHAM_MATER=CMTH,
+                    CHARGE=CHTH,);
+
+VETH=CALC_VECT_ELEM(OPTION='CHAR_THER',
+                    CHARGE=CHTH,);
+
+NUTH=NUME_DDL(MATR_RIGI=METH,);
+
+KTH=ASSE_MATRICE(MATR_ELEM=METH,
+                 NUME_DDL=NUTH,);
+
+FTH=ASSE_VECTEUR(VECT_ELEM=VETH,
+                 NUME_DDL=NUTH,);
+
+KTH=FACTORISER(reuse =KTH,
+              MATR_ASSE=KTH,);
+
+TEMP=RESOUDRE(MATR=KTH,
+               CHAM_NO=FTH,);
+#--------------------------------------------------------------------
+#               FIN DU THERMIQUE                                    #
+#--------------------------------------------------------------------
+
+MO=AFFE_MODELE(MAILLAGE=M,
+               
+               AFFE=_F(TOUT='OUI',
+                       PHENOMENE='MECANIQUE',
+                       MODELISATION='AXIS',),);
+
+MA=DEFI_MATERIAU(ELAS=_F(E=200000.0,
+                         NU=0.3,
+                         ALPHA=1e-06,),);
+
+CM=AFFE_MATERIAU(MAILLAGE=M,
+                 AFFE=_F(TOUT='OUI',  MATER=MA,),
+                 AFFE_VARC =_F(TOUT='OUI', VALE_REF=0.,CHAM_GD=TEMP, NOM_VARC='TEMP',),
+                 );
+CMST=AFFE_MATERIAU(MAILLAGE=M,
+                 AFFE=_F(TOUT='OUI',  MATER=MA,),
+                 );
+
+CH=AFFE_CHAR_MECA(MODELE=MO,
+                  DDL_IMPO=(_F(GROUP_NO='GRNM1',
+                               DX=0.0,),
+                            _F(GROUP_NO='GRNM2',
+                               DY=0.0,),),);
+
+ME=CALC_MATR_ELEM(OPTION='RIGI_MECA',
+                  MODELE=MO,
+                  CHAM_MATER=CM,
+                  CHARGE=CH,);
+
+# prise en compte des variables de commande
+
+LIST1=DEFI_LIST_REEL(DEBUT=0.0,
+                    INTERVALLE=_F(JUSQU_A=1.0,
+                                  NOMBRE=1,),);
+
+CONT1=CALCUL(OPTION=('FORC_VARC_ELEM_P'),
+            MODELE=MO,
+            CHAM_MATER=CM,
+            INCREMENT=_F(LIST_INST=LIST1,
+                         NUME_ORDRE=1),
+            EXCIT=_F(CHARGE=CH),
+            COMPORTEMENT=_F(RELATION='ELAS',),
+            );
+
+VE=EXTR_TABLE(TYPE_RESU='VECT_ELEM_DEPL_R',
+                 TABLE=CONT1,
+                 NOM_PARA='NOM_SD',
+                 FILTRE=_F(NOM_PARA='NOM_OBJET',
+                           VALE_K='FORC_VARC_ELEM_P'),)
+
+NU=NUME_DDL(MATR_RIGI=ME,);
+
+K=ASSE_MATRICE(MATR_ELEM=ME,
+               NUME_DDL=NU,);
+
+F=ASSE_VECTEUR(VECT_ELEM=VE,
+               NUME_DDL=NU,);
+
+K=FACTORISER(reuse =K,
+            MATR_ASSE=K,);
+
+DEPLA=RESOUDRE(MATR=K,
+                CHAM_NO=F,);
+
+RESU=CREA_RESU(  OPERATION='AFFE',
+                 TYPE_RESU='EVOL_ELAS',
+                 NOM_CHAM='DEPL',
+                      AFFE=_F(  CHAM_GD = DEPLA,
+                                INST=0.,
+                                MODELE=MO,
+                                CHAM_MATER = CM)     )
+
+#--------------------------------------------------------------------
+#               CALCUL DE G SUR 4 COURONNES                         #
+#--------------------------------------------------------------------
+
+
+FOND=DEFI_FOND_FISS(MAILLAGE=M,
+                    FOND_FISS=(_F( GROUP_NO='GN3'),
+                              ),
+                    SYME='OUI',
+                    LEVRE_SUP=_F(GROUP_MA='GRMA5',),
+                    
+                    )
+
+
+G1=CALC_G(        THETA=_F(R_INF=1.0,
+                           FISSURE=FOND,
+                           R_SUP=4.0),
+                  RESULTAT=RESU,
+                  #~ EXCIT=_F(CHARGE=CH,),
+                  OPTION='G_EPSI',
+                  );
+
+
+G2=CALC_G(        THETA=_F(
+                           R_INF=0.5,
+                           FISSURE=FOND,
+                           R_SUP=4.5),
+                  RESULTAT=RESU,
+                  #~ EXCIT=_F(CHARGE=CH,),
+                  OPTION='G_EPSI',
+                  );
+
+
+G3=CALC_G(        THETA=_F(
+                           R_INF=1.5,
+                           FISSURE=FOND,
+                           R_SUP=3.5),
+                  RESULTAT=RESU,
+                  #~ EXCIT=_F(CHARGE=CH,),
+                  OPTION='G_EPSI',
+                  );
+
+
+G4=CALC_G(        THETA=_F(
+                           R_INF=1.0,
+                           FISSURE=FOND,
+                           R_SUP=4.5),
+                  RESULTAT=RESU,
+                  #~ EXCIT=_F(CHARGE=CH,),
+                  OPTION='G_EPSI',
+                  );
+#--------------------------------------------------------------------
+#            TEST DES RESULTATS DE G                                #
+#--------------------------------------------------------------------
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=0.02,
+           VALE_CALC=5.837593117556824E-07,
+           VALE_REFE=5.9115E-07,
+           NOM_PARA='G_EPSI',
+           TABLE=G1,)
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=0.02,
+           VALE_CALC=5.837392466535863E-07,
+           VALE_REFE=5.9115E-07,
+           NOM_PARA='G_EPSI',
+           TABLE=G2,)
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=0.02,
+           VALE_CALC=5.837127045798243E-07 ,
+           VALE_REFE=5.9115E-07,
+           NOM_PARA='G_EPSI',
+           TABLE=G3,)
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=0.02,
+           VALE_CALC=5.837446585706715E-07 ,
+           VALE_REFE=5.9115E-07,
+           NOM_PARA='G_EPSI',
+           TABLE=G4,)
+
+FIN();
+#

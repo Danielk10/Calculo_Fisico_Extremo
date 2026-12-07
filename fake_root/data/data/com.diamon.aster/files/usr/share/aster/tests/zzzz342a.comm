@@ -1,0 +1,446 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET',),);
+
+# MATERIAU NEO-HOOKEEN
+nh=300
+
+# COEFFICIENT DE POISSON
+nu=0.25
+
+# MODULE DE YOUNG EN PETITES PERTURBATIONS
+e=4*nh*(1+nu)
+
+# MODULE DE COMPRESSIBILITE
+k=e/(3*(1-2*nu))
+
+# CRITERE DE CONVERGENCE DE NEWTON
+resi=1.0E-9
+
+HOOKE=DEFI_MATERIAU(ELAS=_F(E=e,
+                            NU=nu,),);
+
+NEOHK_K=DEFI_MATERIAU(ELAS_HYPER=_F(C10=nh,
+                                     K=k,),);
+
+NEOHK_NU=DEFI_MATERIAU(ELAS_HYPER=_F(C10=nh,
+                                     NU=nu,),);
+
+MAIL=LIRE_MAILLAGE(FORMAT='ASTER',);
+
+MAIL=MODI_MAILLAGE(reuse =MAIL,
+                   MAILLAGE=MAIL,
+                   ORIE_PEAU=_F(GROUP_MA_PEAU='HAUT',),);
+
+MODE=AFFE_MODELE(MAILLAGE=MAIL,
+                 AFFE=_F(TOUT='OUI',
+                         PHENOMENE='MECANIQUE',
+                         MODELISATION='D_PLAN',),);
+
+CHHOOKE=AFFE_MATERIAU(MAILLAGE=MAIL,
+                      AFFE=_F(TOUT='OUI',
+                              MATER=HOOKE,),);
+
+CHNHK_K=AFFE_MATERIAU(MAILLAGE=MAIL,
+                      AFFE=_F(TOUT='OUI',
+                              MATER=NEOHK_K,),);
+
+CHNHK_NU=AFFE_MATERIAU(MAILLAGE=MAIL,
+                      AFFE=_F(TOUT='OUI',
+                              MATER=NEOHK_NU,),);
+
+CHAR=AFFE_CHAR_MECA(MODELE=MODE,
+                    DDL_IMPO=(_F(GROUP_NO='O',
+                                 DX=0.0,
+                                 DY=0.0,),
+                              _F(GROUP_NO='X',
+                                 DX=0.0,
+                                 DY=0.0,),),
+                    PRES_REP=_F(GROUP_MA='HAUT',
+                                PRES=1.0,),);
+
+TPS=DEFI_LIST_REEL(VALE=(0,0.5,1,),);
+RAMPE=DEFI_FONCTION(NOM_PARA='INST',VALE=(0,0,1,1,),);
+
+# ELASTICITE DE HOOKE EN PETITES PERTURBATIONS
+
+RESU_HK=STAT_NON_LINE(MODELE=MODE,
+                      CHAM_MATER=CHHOOKE,
+                      EXCIT=_F(CHARGE=CHAR,FONC_MULT=RAMPE,),
+                      COMPORTEMENT=_F(RELATION='ELAS',),
+                      INCREMENT=_F(LIST_INST=TPS,),);
+
+RESU_HK=CALC_CHAMP(reuse =RESU_HK,
+                   RESULTAT=RESU_HK,
+                   DEFORMATION='EPSI_ELGA',);
+
+# HYPERELASTICITE, COMPORTEMENT NEO-HOOKEEN INCREMENTAL (A PARTIR DE K)
+
+SIGMINI0=CREA_CHAMP(TYPE_CHAM='ELGA_SIEF_R',
+                    OPERATION='AFFE',
+                    MODELE=MODE,
+                    PROL_ZERO='OUI',
+                    AFFE=_F(TOUT='OUI',
+                            NOM_CMP=('SIXX',),
+                            VALE=0.));
+                            
+IN_NH_K=STAT_NON_LINE(MODELE=MODE,
+                      CHAM_MATER=CHNHK_K,
+                      EXCIT=_F(CHARGE=CHAR,FONC_MULT=RAMPE,),
+                      COMPORTEMENT=_F(RELATION='ELAS_HYPER',
+                                   DEFORMATION='GROT_GDEP',),
+                      NEWTON=_F(REAC_ITER=1,),
+                      ETAT_INIT=_F(SIGM=SIGMINI0),
+                      CONVERGENCE=_F(RESI_GLOB_RELA=resi,),
+                      INCREMENT=_F(LIST_INST=TPS,),);
+
+IN_NH_K=CALC_CHAMP(reuse =IN_NH_K,
+                   RESULTAT=IN_NH_K,
+                   DEFORMATION='EPSI_ELGA',);
+
+# HYPERELASTICITE, COMPORTEMENT NEO-HOOKEEN INCREMENTAL (A PARTIR DE NU)
+
+IN_NH_NU=STAT_NON_LINE(MODELE=MODE,
+                      CHAM_MATER=CHNHK_NU,
+                      EXCIT=_F(CHARGE=CHAR,FONC_MULT=RAMPE,),
+                      COMPORTEMENT=_F(RELATION='ELAS_HYPER',
+                                   DEFORMATION='GROT_GDEP',),
+                      NEWTON=_F(REAC_ITER=1,),
+                      ETAT_INIT=_F(SIGM=SIGMINI0),
+                      CONVERGENCE=_F(RESI_GLOB_RELA=resi,),
+                      INCREMENT=_F(LIST_INST=TPS,),);
+
+IN_NH_NU=CALC_CHAMP(reuse =IN_NH_NU,
+                   RESULTAT=IN_NH_NU,
+                   DEFORMATION='EPSI_ELGA',);
+
+# HYPERELASTICITE, COMPORTEMENT NEO-HOOKEEN TOTAL (A PARTIR DE NU)
+
+EL_NH_NU=STAT_NON_LINE(MODELE=MODE,
+                      CHAM_MATER=CHNHK_NU,
+                      EXCIT=_F(CHARGE=CHAR,FONC_MULT=RAMPE,),
+                      COMPORTEMENT=_F(RELATION='ELAS_HYPER',
+                                   DEFORMATION='GROT_GDEP',),
+                      NEWTON=_F(REAC_ITER=1,),
+                      CONVERGENCE=_F(RESI_GLOB_RELA=resi,),
+                      INCREMENT=_F(LIST_INST=TPS,),);
+
+EL_NH_NU=CALC_CHAMP(reuse =EL_NH_NU,
+                   RESULTAT=EL_NH_NU,
+                   DEFORMATION='EPSI_ELGA',);
+
+# ======================================================================
+# TESTS
+# ======================================================================
+# --- HOOKE / DEPLACEMENT --- #
+TEST_RESU(RESU=_F(RESULTAT=RESU_HK,
+                  NOM_CHAM='DEPL',
+                  INST=1.0,
+                  NOM_CMP='DX',
+                  GROUP_NO='B',
+                  VALE_CALC=1.38888888888889E-04,
+                 ),
+          )
+TEST_RESU(RESU=_F(RESULTAT=RESU_HK,
+                  NOM_CHAM='DEPL',
+                  INST=1.0,
+                  NOM_CMP='DY',
+                  GROUP_NO='B',
+                  VALE_CALC=-6.01851851851852E-04,
+                 ),
+          )
+
+# --- NEO-HOOKEEN INCR. K / DEPLACEMENT --- #
+TEST_RESU(RESU=_F(RESULTAT=IN_NH_K,
+                  NOM_CHAM='DEPL',
+                  INST=1.0,
+                  NOM_CMP='DX',
+                  GROUP_NO='B',
+                  VALE_REFE=1.38888888888889E-04,
+                  REFERENCE='AUTRE_ASTER',
+                  VALE_CALC=1.38770839378814E-04,
+                 ),
+          )
+TEST_RESU(RESU=_F(RESULTAT=IN_NH_K,
+                  NOM_CHAM='DEPL',
+                  INST=1.0,
+                  NOM_CMP='DY',
+                  GROUP_NO='B',
+                  VALE_REFE=-6.01851851851852E-04,
+                  REFERENCE='AUTRE_ASTER',
+                  VALE_CALC=-6.01540289094039E-04,
+                 ),
+          )
+
+# --- NEO-HOOKEEN INCR. NU / DEPLACEMENT --- #
+TEST_RESU(RESU=_F(RESULTAT=IN_NH_NU,
+                  NOM_CHAM='DEPL',
+                  INST=1.0,
+                  NOM_CMP='DX',
+                  GROUP_NO='B',
+                  VALE_REFE=1.38888888888889E-04,
+                  REFERENCE='AUTRE_ASTER',
+                  VALE_CALC=1.38770839378814E-04,
+                 ),
+          )
+TEST_RESU(RESU=_F(RESULTAT=IN_NH_NU,
+                  NOM_CHAM='DEPL',
+                  INST=1.0,
+                  NOM_CMP='DY',
+                  GROUP_NO='B',
+                  VALE_REFE=-6.01851851851852E-04,
+                  REFERENCE='AUTRE_ASTER',
+                  VALE_CALC=-6.01540289094039E-04,
+                 ),
+          )
+
+# --- NEO-HOOKEEN TOTAL NU / DEPLACEMENT --- #
+TEST_RESU(RESU=_F(RESULTAT=EL_NH_NU,
+                  NOM_CHAM='DEPL',
+                  INST=1.0,
+                  NOM_CMP='DX',
+                  GROUP_NO='B',
+                  VALE_REFE=1.38888888888889E-04,
+                  REFERENCE='AUTRE_ASTER',
+                  VALE_CALC=1.38770839378814E-04,
+                 ),
+          )
+TEST_RESU(RESU=_F(RESULTAT=EL_NH_NU,
+                  NOM_CHAM='DEPL',
+                  INST=1.0,
+                  NOM_CMP='DY',
+                  GROUP_NO='B',
+                  VALE_REFE=-6.01851851851852E-04,
+                  REFERENCE='AUTRE_ASTER',
+                  VALE_CALC=-6.01540289094039E-04,
+                 ),
+          )
+#
+# ======================================================================
+# --- HOOKE / CONTRAINTES DE CAUCHY --- #
+TEST_RESU(RESU=_F(RESULTAT=RESU_HK,
+                  NOM_CHAM='SIEF_ELGA',
+                  INST=1.0,
+                  NOM_CMP='SIXX',
+                  MAILLE='M5',
+                  POINT=4,
+                  VALE_CALC=3.32264561862953E-02,
+                 ),
+          )
+TEST_RESU(RESU=_F(RESULTAT=RESU_HK,
+                  NOM_CHAM='SIEF_ELGA',
+                  INST=1.0,
+                  NOM_CMP='SIYY',
+                  MAILLE='M5',
+                  POINT=4,
+                  VALE_CALC=-9.51887477567531E-01,
+                 ),
+          )
+TEST_RESU(RESU=_F(RESULTAT=RESU_HK,
+                  NOM_CHAM='SIEF_ELGA',
+                  INST=1.0,
+                  NOM_CMP='SIZZ',
+                  MAILLE='M5',
+                  POINT=4,
+                  VALE_CALC=-2.29665255345309E-01,
+                 ),
+          )
+TEST_RESU(RESU=_F(RESULTAT=RESU_HK,
+                  NOM_CHAM='SIEF_ELGA',
+                  INST=1.0,
+                  NOM_CMP='SIXY',
+                  MAILLE='M5',
+                  POINT=4,
+                  VALE_CALC=4.81125224324688E-02,
+                 ),
+          )
+
+# --- NEO-HOOKEEN INCR. K / CONTRAINTES DE CAUCHY --- #
+TEST_RESU(RESU=_F(RESULTAT=IN_NH_K,
+                  NOM_CHAM='SIEF_ELGA',
+                  INST=1.0,
+                  NOM_CMP='SIXX',
+                  MAILLE='M5',
+                  POINT=4,
+                  VALE_REFE=3.32264561862953E-02,
+                  REFERENCE='AUTRE_ASTER',
+                  PRECISION=0.005,
+                  VALE_CALC=3.31612405632068E-02,
+                 ),
+          )
+TEST_RESU(RESU=_F(RESULTAT=IN_NH_K,
+                  NOM_CHAM='SIEF_ELGA',
+                  INST=1.0,
+                  NOM_CMP='SIYY',
+                  MAILLE='M5',
+                  POINT=4,
+                  VALE_REFE=-9.51887477567531E-01,
+                  REFERENCE='AUTRE_ASTER',
+                  VALE_CALC=-9.51799154739803E-01,
+                 ),
+          )
+TEST_RESU(RESU=_F(RESULTAT=IN_NH_K,
+                  NOM_CHAM='SIEF_ELGA',
+                  INST=1.0,
+                  NOM_CMP='SIZZ',
+                  MAILLE='M5',
+                  POINT=4,
+                  VALE_REFE=-2.29665255345309E-01,
+                  REFERENCE='AUTRE_ASTER',
+                  VALE_CALC=-2.29707304415894E-01,
+                 ),
+          )
+TEST_RESU(RESU=_F(RESULTAT=IN_NH_K,
+                  NOM_CHAM='SIEF_ELGA',
+                  INST=1.0,
+                  NOM_CMP='SIXY',
+                  MAILLE='M5',
+                  POINT=4,
+                  VALE_REFE=4.81125224324688E-02,
+                  REFERENCE='AUTRE_ASTER',
+                  VALE_CALC=4.80733772993318E-02,
+                 ),
+          )
+
+# --- NEO-HOOKEEN INCR. NU / CONTRAINTES DE CAUCHY --- #
+TEST_RESU(RESU=_F(RESULTAT=IN_NH_NU,
+                  NOM_CHAM='SIEF_ELGA',
+                  INST=1.0,
+                  NOM_CMP='SIXX',
+                  MAILLE='M5',
+                  POINT=4,
+                  VALE_REFE=3.32264561862953E-02,
+                  REFERENCE='AUTRE_ASTER',
+                  PRECISION=0.005,
+                  VALE_CALC=3.31612405632068E-02,
+                 ),
+          )
+TEST_RESU(RESU=_F(RESULTAT=IN_NH_NU,
+                  NOM_CHAM='SIEF_ELGA',
+                  INST=1.0,
+                  NOM_CMP='SIYY',
+                  MAILLE='M5',
+                  POINT=4,
+                  VALE_REFE=-9.51887477567531E-01,
+                  REFERENCE='AUTRE_ASTER',
+                  VALE_CALC=-9.51799154739803E-01,
+                 ),
+          )
+TEST_RESU(RESU=_F(RESULTAT=IN_NH_NU,
+                  NOM_CHAM='SIEF_ELGA',
+                  INST=1.0,
+                  NOM_CMP='SIZZ',
+                  MAILLE='M5',
+                  POINT=4,
+                  VALE_REFE=-2.29665255345309E-01,
+                  REFERENCE='AUTRE_ASTER',
+                  VALE_CALC=-2.29707304415894E-01,
+                 ),
+          )
+TEST_RESU(RESU=_F(RESULTAT=IN_NH_NU,
+                  NOM_CHAM='SIEF_ELGA',
+                  INST=1.0,
+                  NOM_CMP='SIXY',
+                  MAILLE='M5',
+                  POINT=4,
+                  VALE_REFE=4.81125224324688E-02,
+                  REFERENCE='AUTRE_ASTER',
+                  VALE_CALC=4.80733772993318E-02,
+                 ),
+          )
+
+# --- NEO-HOOKEEN TOTAL NU / CONTRAINTES DE CAUCHY --- #
+TEST_RESU(RESU=_F(RESULTAT=EL_NH_NU,
+                  NOM_CHAM='SIEF_ELGA',
+                  INST=1.0,
+                  NOM_CMP='SIXX',
+                  MAILLE='M5',
+                  POINT=4,
+                  VALE_REFE=3.32264561862953E-02,
+                  REFERENCE='AUTRE_ASTER',
+                  PRECISION=0.005,
+                  VALE_CALC=3.31612405632068E-02,
+                 ),
+          )
+TEST_RESU(RESU=_F(RESULTAT=EL_NH_NU,
+                  NOM_CHAM='SIEF_ELGA',
+                  INST=1.0,
+                  NOM_CMP='SIYY',
+                  MAILLE='M5',
+                  POINT=4,
+                  VALE_REFE=-9.51887477567531E-01,
+                  REFERENCE='AUTRE_ASTER',
+                  VALE_CALC=-9.51799154739803E-01,
+                 ),
+          )
+TEST_RESU(RESU=_F(RESULTAT=EL_NH_NU,
+                  NOM_CHAM='SIEF_ELGA',
+                  INST=1.0,
+                  NOM_CMP='SIZZ',
+                  MAILLE='M5',
+                  POINT=4,
+                  VALE_REFE=-2.29665255345309E-01,
+                  REFERENCE='AUTRE_ASTER',
+                  VALE_CALC=-2.29707304415894E-01,
+                 ),
+          )
+TEST_RESU(RESU=_F(RESULTAT=EL_NH_NU,
+                  NOM_CHAM='SIEF_ELGA',
+                  INST=1.0,
+                  NOM_CMP='SIXY',
+                  MAILLE='M5',
+                  POINT=4,
+                  VALE_REFE=4.81125224324688E-02,
+                  REFERENCE='AUTRE_ASTER',
+                  VALE_CALC=4.80733772993318E-02,
+                 ),
+          )
+# ======================================================================
+# FIN DES TESTS
+# ======================================================================
+
+# RESULTATS
+
+IMPR_RESU(FORMAT='RESULTAT',
+          RESU=(_F(RESULTAT=RESU_HK ,INST=1.0,NOM_CHAM='DEPL',),
+                _F(RESULTAT=IN_NH_K ,INST=1.0,NOM_CHAM='DEPL',),
+                _F(RESULTAT=IN_NH_NU,INST=1.0,NOM_CHAM='DEPL',),
+                _F(RESULTAT=EL_NH_NU,INST=1.0,NOM_CHAM='DEPL',),),);
+
+IMPR_RESU(FORMAT='RESULTAT',
+          RESU=(_F(RESULTAT=RESU_HK ,INST=1.0,NOM_CHAM='SIEF_ELGA',),
+                _F(RESULTAT=IN_NH_K ,INST=1.0,NOM_CHAM='SIEF_ELGA',),
+                _F(RESULTAT=IN_NH_NU,INST=1.0,NOM_CHAM='SIEF_ELGA',),
+                _F(RESULTAT=EL_NH_NU,INST=1.0,NOM_CHAM='SIEF_ELGA',),),);
+
+IMPR_RESU(FORMAT='RESULTAT',
+          RESU=(_F(RESULTAT=RESU_HK ,INST=1.0,NOM_CHAM='EPSI_ELGA',),
+                _F(RESULTAT=IN_NH_K ,INST=1.0,NOM_CHAM='EPSI_ELGA',),
+                _F(RESULTAT=IN_NH_NU,INST=1.0,NOM_CHAM='EPSI_ELGA',),
+                _F(RESULTAT=EL_NH_NU,INST=1.0,NOM_CHAM='EPSI_ELGA',),),);
+
+IMPR_RESU(FORMAT='MED',
+          UNITE=80,
+          RESU=(_F(RESULTAT=RESU_HK,),
+                _F(RESULTAT=IN_NH_K,),
+                _F(RESULTAT=IN_NH_NU,),
+                _F(RESULTAT=EL_NH_NU,),),);
+
+FIN();

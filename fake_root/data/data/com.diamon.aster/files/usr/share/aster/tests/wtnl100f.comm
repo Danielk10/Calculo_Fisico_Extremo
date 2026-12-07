@@ -1,0 +1,209 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2021 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+##################################
+# TEST DES INDICATEURS D'ERREUR HM
+##################################
+#
+# LE CALCUL EST REALISE EN 2 PASSES.
+# INTERET : VALIDATION DU CALCUL D'INDICATEUR EN POURSUITE.
+#
+# POUR LA PREMIERE PASSE, ON EFFECTUE nbadap ADAPTATIONS DE MAILLAGE.
+#
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET',),
+      DEBUG=_F(SDVERI='OUI',),);
+
+###################
+# 1. Initialisation
+###################
+
+nbadap = 2
+
+MAIL   = [None]*(nbadap+1)
+MODE   = [None]*(nbadap+1)
+CHMAT  = [None]*(nbadap+1)
+CHAR   = [None]*(nbadap+1)
+RESU   = [None]*(nbadap+1)
+
+UN=DEFI_CONSTANTE(VALE=1.0,);
+
+ZERO=DEFI_CONSTANTE(VALE=0.0,);
+
+KINT=DEFI_CONSTANTE(VALE=1e-08,);
+
+########################################
+# 2. Definition des parametres temporels
+########################################
+
+T1_FIN = 250.
+T2_FIN = 500.
+
+LI1=DEFI_LIST_REEL(DEBUT=0.0,
+                   INTERVALLE=_F(JUSQU_A= T1_FIN,
+                                 NOMBRE=25,),);
+
+LI2=DEFI_LIST_REEL(DEBUT= T1_FIN,
+                   INTERVALLE=_F(JUSQU_A= T2_FIN,
+                                 NOMBRE=10,),);
+
+LI2_BIS=DEFI_LIST_REEL(DEBUT= 275,
+                       INTERVALLE=_F(JUSQU_A= T2_FIN,
+                                     NOMBRE=9,),);
+
+
+LI=DEFI_LIST_REEL(DEBUT=0.0,
+                  INTERVALLE=(_F(JUSQU_A=T1_FIN,
+                                 NOMBRE=25,),
+                              _F(JUSQU_A=T2_FIN,
+                                 NOMBRE=10,),),);
+
+LI_BIS=DEFI_LIST_REEL(DEBUT=10,
+                      INTERVALLE=(_F(JUSQU_A=T1_FIN,
+                                     NOMBRE=24,),
+                                  _F(JUSQU_A=T2_FIN,
+                                     NOMBRE=10,),),);
+
+###########################
+# 3. Definition du materiau
+###########################
+
+
+THMALP1 = DEFI_CONSTANTE(VALE=0.000100)
+
+MATERIAU=DEFI_MATERIAU(ELAS=_F(E=10000000.0,
+                               NU=0.0,
+                               RHO=2800.0,
+                               ALPHA=1e-05,),
+                       COMP_THM='LIQU_SATU',
+                       THM_INIT=_F(PRE1=1000000.0,
+                                   PORO=0.5,),
+                       THM_DIFFU=_F(RHO=2800.0,
+                                    BIOT_COEF=1.0,
+                                    PESA_X=0.0,
+                                    PESA_Y=0.0,
+                                    PESA_Z=0.0,
+                                    PERM_IN=KINT,
+                                    PERM_LIQU=UN,),
+                       THM_LIQU=_F(RHO=1000.0,
+                                   UN_SUR_K=0.0,
+                                   VISC=UN,
+                                   D_VISC_TEMP=ZERO,
+                                   ALPHA=THMALP1,),);
+
+########################
+# 4. Lecture du maillage
+########################
+
+MAIL[1]=LIRE_MAILLAGE(UNITE=20,
+                      FORMAT='MED',);
+
+MAIL[1]=MODI_MAILLAGE(reuse =MAIL[1],
+                      MAILLAGE=MAIL[1],
+                      ORIE_PEAU=_F(GROUP_MA_PEAU=('HAUT','BAS','GAUCHE','DROIT',),),);
+
+####################################################
+# BOUCLE CALCUL /INDICATEUR / ADAPTATION MAILLAGE  #
+####################################################
+
+for k in range(1,nbadap+1):
+
+  MODE[k]=AFFE_MODELE(MAILLAGE=MAIL[k],
+                      GRANDEUR_CARA=_F(LONGUEUR=10.,
+                                       PRESSION=1.,),
+                      AFFE=_F(TOUT='OUI',
+                              PHENOMENE='MECANIQUE',
+                              MODELISATION='D_PLAN_HMS',),);
+
+  CHMAT[k]=AFFE_MATERIAU(MAILLAGE=MAIL[k],
+                         AFFE=_F(TOUT='OUI',
+                                 MATER=MATERIAU,),);
+
+####################################################################
+# Rappel : pour le calcul des indicateurs d'erreur, on est oblige de
+# declarer TOUTES les conditions aux limites
+####################################################################
+
+  CHAR[k]=AFFE_CHAR_MECA_F(MODELE=MODE[k],
+                           FACE_IMPO=(_F(GROUP_MA='HAUT',
+                                         PRE1=ZERO,),
+                                      _F(GROUP_MA='BAS',
+                                         DX=ZERO,
+                                         DY=ZERO,),
+                                      _F(GROUP_MA='GAUCHE',
+                                         DX=ZERO,),
+                                      _F(GROUP_MA='DROIT',
+                                         DX=ZERO,),),
+                           PRES_REP=_F(GROUP_MA='HAUT',
+                                       PRES=UN,),
+                           FLUX_THM_REP=_F(GROUP_MA=('GAUCHE','DROIT','BAS',),
+                                           FLUN_HYDR1=ZERO,),);
+
+  RESU[k]=STAT_NON_LINE(MODELE=MODE[k],
+                        CHAM_MATER=CHMAT[k],
+                        EXCIT=_F(CHARGE=CHAR[k],),
+                        SCHEMA_THM=_F(PARM_THETA=0.57,),
+                        COMPORTEMENT=_F(RELATION='KIT_HM',
+                                     RELATION_KIT=('ELAS','LIQU_SATU','HYDR_UTIL',),
+                                     ),
+                        INCREMENT=_F(LIST_INST=LI,
+                                     INST_INIT = 0.0,
+                                     INST_FIN = T1_FIN,),
+                        NEWTON=_F(MATRICE='TANGENTE',
+                                  REAC_ITER=10,),
+                        CONVERGENCE=_F(ITER_GLOB_MAXI=10,),
+                        SOLVEUR=_F(METHODE='LDLT',),);
+
+####dico = RESU_00.LIST_PARA()
+
+  RESU[k]=CALC_ERREUR(reuse =RESU[k],
+                      RESULTAT=RESU[k],
+                      LIST_INST=LI1,
+                      OPTION=('ERME_ELEM','ERME_ELNO',),);
+
+  RESU[k]=CALC_ERREUR(reuse =RESU[k],
+                      RESULTAT=RESU[k],
+                      INST=T1_FIN,
+                      OPTION='ERME_NOEU',);
+
+  if ( k == 1 ) :
+    TEST_RESU(RESU=_F(GROUP_NO='NO_TEST',
+                      INST=250.0,
+                      RESULTAT=RESU[1],
+                      NOM_CHAM='ERME_NOEU',
+                      NOM_CMP='ESTERG1',
+                      VALE_CALC=0.0051399466161312565,
+                      CRITERE='RELATIF',
+                      ),
+              )
+
+  if ( k < nbadap ) :
+
+    MAIL[k+1]=CO('MAIL_%d' % (k+1))
+
+    MACR_ADAP_MAIL(MAILLAGE_N=MAIL[k],
+                   MAILLAGE_NP1=MAIL[k+1],
+                   ADAPTATION='RAFFINEMENT',
+                   RESULTAT_N=RESU[k],
+                   NOM_CHAM='ERME_ELEM',
+                   NOM_CMP='ESTERG1',
+                   NUME_ORDRE=25,
+                   CRIT_RAFF_PE=0.05,);
+
+FIN();

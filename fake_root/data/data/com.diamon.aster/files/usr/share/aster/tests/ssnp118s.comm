@@ -1,0 +1,324 @@
+# coding=utf-8
+# --------------------------------------------------------------------
+# Copyright (C) 1991 - 2020 - EDF R&D - www.code-aster.org
+# This file is part of code_aster.
+#
+# code_aster is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# code_aster is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with code_aster.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+DEBUT(CODE=_F(NIV_PUB_WEB='INTERNET', ), DEBUG=_F(SDVERI='OUI'))
+
+from math import *
+
+tfin=10
+tfinc=9.00001
+nbpas=10
+Gc = 0.9
+Sc = 1.1
+young  = 0.5
+dc = 3.2*Gc/Sc
+cmupi = 10.
+
+MA=LIRE_MAILLAGE(FORMAT='MED')
+
+MO=AFFE_MODELE(
+
+                MAILLAGE=MA,
+                AFFE= (
+                _F(
+                   MAILLE = ('PRISM','DROITE'),
+                   PHENOMENE = 'MECANIQUE',
+                   MODELISATION = '3D'
+                     ),
+                 _F(
+                   MAILLE = 'PRISMDEG',
+                   PHENOMENE = 'MECANIQUE',
+                   MODELISATION = '3D_INTERFACE_S'
+                   )
+                 )
+              )
+
+
+MAT=DEFI_MATERIAU(
+
+     ELAS=_F(
+              E =  young,
+              NU = 0.0),
+     RUPT_FRAG = _F(
+                     GC = Gc,
+                     SIGM_C = Sc,
+                     PENA_LAGR = 400,
+                     RIGI_GLIS = 10,
+                    )
+            )
+
+
+CM=AFFE_MATERIAU(
+
+               MAILLAGE=MA,
+               AFFE=_F(
+                       TOUT = 'OUI',
+                       MATER = MAT),
+              )
+
+# AFFECTATION DES ANGLES NAUTIQUES : POSITION DE LA FISSURE DANS LE REPERE GLOBAL
+
+ORIEN_FI=AFFE_CARA_ELEM(MODELE=MO,
+                     MASSIF=(
+           _F(MAILLE='PRISMDEG',ANGL_REP=(30,0,0)),
+                                 ));
+
+
+LIAISON=AFFE_CHAR_MECA(
+  MODELE=MO,
+  FACE_IMPO= (
+    _F(MAILLE='GAUCHE2', DX=0, DY=0,DZ=0),
+    )
+  )
+
+
+# CHARGEMENT MODE I PUR
+TRAC_N=AFFE_CHAR_MECA(
+  MODELE=MO,
+  FACE_IMPO= (
+    _F(MAILLE='DROITE', DX=cos(pi/6), DY= sin(pi/6)),
+    )
+  )
+
+L_INST=DEFI_LIST_REEL(
+                     DEBUT   = -1.,
+     INTERVALLE=(
+      _F( JUSQU_A = 0,       NOMBRE = 1 ),
+      _F( JUSQU_A = 0.0001,  NOMBRE = 1 ),
+      _F( JUSQU_A = tfin,     NOMBRE = nbpas ),
+      )
+     )
+     
+TEMP   = DEFI_LIST_INST(DEFI_LIST = _F(LIST_INST = L_INST),
+                           ECHEC     = _F(ACTION='DECOUPE',
+                                          SUBD_METHODE='MANUEL',
+                                          SUBD_NIVEAU=3,
+                                          SUBD_PAS=4,
+                                          )                          
+                           );      
+
+FCT = DEFI_FONCTION(
+  NOM_PARA = 'INST',
+  VALE     = (-1, 0, 0,  1.E-8),
+  PROL_DROITE = 'LINEAIRE'
+  )
+
+#----------------------------------------------------------------------------------
+# CALCUL AVEC CHARGEMENT EN MODE I AVEC LOI CZM_EXP_MIX
+#-----------------------------------------------------------------------------------
+
+U_1=STAT_NON_LINE(
+  MODELE     = MO,
+  CHAM_MATER = CM,
+  CARA_ELEM  = ORIEN_FI,
+  EXCIT      = (
+    _F(CHARGE = LIAISON ),
+    _F(CHARGE = TRAC_N, FONC_MULT = FCT),
+  ),
+  COMPORTEMENT  = (
+          _F(RELATION = 'CZM_EXP_MIX',  MAILLE = 'PRISMDEG'),
+          _F(RELATION = 'ELAS',         MAILLE = 'PRISM'),
+          ),
+  INCREMENT  = _F(LIST_INST = TEMP, INST_FIN = 0.),
+  CONVERGENCE= _F(ITER_GLOB_MAXI = 5),
+  SOLVEUR = _F(METHODE = 'MUMPS'),
+  NEWTON     = _F(MATRICE = 'TANGENTE', REAC_ITER=1),
+  )
+
+
+U_1 = STAT_NON_LINE(reuse = U_1,
+  ETAT_INIT  = _F(EVOL_NOLI = U_1),
+  MODELE = MO,
+  CHAM_MATER = CM,
+  CARA_ELEM  = ORIEN_FI,
+  EXCIT = (
+    _F(CHARGE = LIAISON                 ),
+    _F(CHARGE = TRAC_N , TYPE_CHARGE = 'FIXE_PILO'),
+    ),
+  PILOTAGE   = _F(
+    SELECTION = 'RESIDU',
+    TYPE = 'PRED_ELAS',
+    MAILLE = 'PRISMDEG',
+   COEF_MULT = cmupi,
+    ETA_PILO_R_MIN = 0.,
+    ),
+  COMPORTEMENT = (
+    _F(RELATION = 'CZM_EXP_MIX', MAILLE = 'PRISMDEG'),
+    _F(RELATION = 'ELAS',          MAILLE = 'PRISM'),
+    ),
+  INCREMENT = _F(
+    LIST_INST    = TEMP, INST_FIN = tfinc
+    ),
+  ARCHIVAGE = _F(LIST_INST = L_INST),
+  CONVERGENCE = _F(
+    ITER_GLOB_MAXI = 100,
+    ),
+  SOLVEUR = _F(METHODE = 'MUMPS'),
+  NEWTON  = _F(
+    MATRICE   = 'TANGENTE',
+    REAC_ITER = 1,
+    ),
+  )
+
+# INTERPOLATION NODALE DES CHAMPS AUX PG
+U_1=CALC_CHAMP(reuse = U_1,
+                 RESULTAT = U_1,
+                 VARI_INTERNE='VARI_ELNO',
+                 CONTRAINTE='SIEF_ELNO',
+                 MAILLE='PRISMDEG'
+                );
+
+U_1=CALC_CHAMP(
+                 reuse = U_1,
+                 RESULTAT = U_1,
+                 VARI_INTERNE='VARI_NOEU',
+                 CONTRAINTE='SIEF_NOEU',
+                 MAILLE='PRISMDEG'
+                 );
+
+
+IMPR_RESU(
+  FORMAT   = 'MED',UNITE= 46,
+  RESU=_F(
+          RESULTAT = U_1, MAILLE  = 'PRISMDEG',
+    ))
+IMPR_RESU(FORMAT='GMSH',RESU=(_F(RESULTAT=U_1,NOM_CHAM='DEPL',TYPE_CHAM='VECT_2D',NOM_CMP=('DX','DY')))),
+
+#----------------------------------------------------------------------------------
+# TESTS CALCUL MODE I
+#-----------------------------------------------------------------------------------
+
+
+F_DX_1=RECU_FONCTION( RESULTAT=U_1,
+              NOM_CHAM='DEPL',NOM_CMP='DX',GROUP_NO='TOUTSEUL')
+T_DX_1=CREA_TABLE(FONCTION=_F(FONCTION=F_DX_1))
+IMPR_TABLE(TABLE=T_DX_1)
+
+
+F_ETA_1=RECU_FONCTION( RESULTAT=U_1,
+              NOM_PARA_RESU='ETA_PILOTAGE')
+T_ETA_1=CREA_TABLE(FONCTION=_F(FONCTION=F_ETA_1))
+IMPR_TABLE(TABLE=T_ETA_1)
+
+
+F_SIGN_1=RECU_FONCTION( RESULTAT=U_1, NOM_CHAM = 'SIEF_ELGA',
+          NOM_CMP = 'SIGN',
+          MAILLE  = 'PRISMDEG',POINT=1)
+T_SIGN_1=CREA_TABLE(FONCTION=_F(FONCTION=F_SIGN_1))
+IMPR_TABLE(TABLE=T_SIGN_1)
+
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=1.E-2,
+           VALE_REFE=1.5,VALE_CALC=1.49816793017,
+           NOM_PARA='DX',
+           TABLE=T_DX_1,
+           FILTRE=_F(NOM_PARA='INST',
+                     VALE=3.00007,),
+           )
+
+TEST_TABLE(REFERENCE='ANALYTIQUE',
+           PRECISION=1.E-2,
+           VALE_REFE=1.73,VALE_CALC=1.72993531555,
+           NOM_PARA='ETA_PILO',
+           TABLE=T_ETA_1,
+           FILTRE=_F(NOM_PARA='INST',
+                     VALE=3.00007,),
+           )
+
+TEST_RESU(RESU=_F(GROUP_NO='TOUTSEUL',
+                  INST=0,
+                  REFERENCE='ANALYTIQUE',
+                  RESULTAT=U_1,
+                  NOM_CHAM='DEPL',
+                  NOM_CMP='DX',
+                  VALE_REFE= 8.66025403784E-09,VALE_CALC=8.66025403784E-09,
+                  ),
+          )
+
+TEST_RESU(RESU=_F(INST=3.00007,
+                  REFERENCE='ANALYTIQUE',
+                  POINT=1,
+                  RESULTAT=U_1,
+                  NOM_CHAM='SIEF_ELGA',
+                  NOM_CMP='SIXX',
+                  VALE_REFE=0.487,VALE_CALC=0.486989105726,
+                  MAILLE='PRISM',),
+          )
+
+TEST_RESU(RESU=_F(INST=3.00007,
+                  REFERENCE='ANALYTIQUE',
+                  POINT=1,
+                  RESULTAT=U_1,
+                  NOM_CHAM='SIEF_ELGA',
+                  NOM_CMP='SIGN',
+                  VALE_REFE=0.649,VALE_CALC=0.649318807634,
+                  MAILLE='PRISMDEG',),
+          )
+
+TEST_RESU(RESU=_F(INST=3.00007,
+                  REFERENCE='ANALYTIQUE',
+                  RESULTAT=U_1,
+                  NOM_CHAM='DEPL',
+                  NOEUD='NS15',
+                  NOM_CMP='SIGN',
+                  VALE_CALC=0.649318807634,
+                  VALE_REFE=0.649,),
+          )
+
+TEST_RESU(RESU=_F(INST=3.00007,
+                  REFERENCE='ANALYTIQUE',
+                  POINT=1,
+                  RESULTAT=U_1,
+                  NOM_CHAM='SIEF_ELGA',
+                  NOM_CMP='SITX',
+                  VALE_REFE=0.0,VALE_CALC=1.19534861808E-16,
+                  CRITERE='ABSOLU',
+                  MAILLE='PRISMDEG',),
+          )
+
+TEST_RESU(RESU=_F(INST=3.00007,
+                  REFERENCE='ANALYTIQUE',
+                  POINT=1,
+                  RESULTAT=U_1,
+                  NOM_CHAM='VARI_ELGA',
+                  NOM_CMP='V1',
+                  VALE_CALC=0.431297618338,
+                  VALE_REFE=0.4312,
+                  MAILLE='PRISMDEG',),
+          )
+
+TEST_RESU(RESU=_F(INST=7.0000299999999998,
+                  REFERENCE='ANALYTIQUE',
+                  POINT=2,
+                  RESULTAT=U_1,
+                  NOM_CHAM='VARI_ELGA',
+                  NOM_CMP='V4',
+                  VALE_CALC=0.706426898165,
+                  VALE_REFE=0.706,
+                  MAILLE='PRISMDEG',),
+          )
+
+##-----------------------------------------------------------------------------------
+
+
+
+
+
+FIN()
