@@ -297,6 +297,20 @@ export LD_LIBRARY_PATH="$HOME/aster-deps/boost/lib:$LD_LIBRARY_PATH"
 "$FAKE_USR/bin/run_aster" --help
 ```
 
+### Ejecución sin Termux
+
+Para ejecutar sin Termux, usa `libs/` y el lanzador portátil:
+
+```bash
+export ASTER_FAKE_ROOT="$HOME/fake_root"
+export ASTER_TMPDIR="$HOME/cache_aster"
+./libs/run_aster_portable.sh --help
+```
+
+`libs/` incluye Boost, `libpython3.11`, el runtime Python 3.11 y NumPy 1.26.4;
+el lanzador no usa `profile.sh` ni bash. Detalles en `libs/README.md` y
+`smoke/verify_portable.sh`.
+
 ## Notas
 
 - `profile.sh` se genera con rutas absolutas al prefijo. El script lo hace

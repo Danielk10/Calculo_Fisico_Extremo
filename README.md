@@ -1,8 +1,8 @@
 # Calculo_Fisico_Extremo — Code_Aster 15.5.0 en Termux/Android
 
 Guía de compilación **secuencial y OpenMP** de Code_Aster 15.5.0 para Termux
-(aarch64/Android), con dependencias instaladas en `fake_root` y Boost/NumPy
-propios en `~/aster-deps`.
+(aarch64/Android), con dependencias instaladas en `fake_root` y las externas
+(Boost, Python 3.11 y NumPy) reunidas en `libs/` para ejecutar sin Termux.
 
 La cadena secuencial y la variante **OpenMP solo en Fortran** (`libgomp`, sin
 `libomp`) están **compiladas y verificadas** en este Termux.
@@ -97,6 +97,23 @@ La build OpenMP se compiló y verificó el **6 de diciembre de 2026**:
 
 Los detalles están en `NOTA_RECOMPILACION_CODE_ASTER_OPENMP.md`.
 
+## Ejecución sin Termux
+
+`libs/` reúne las dependencias externas que no están en `fake_root` y el
+runtime Python 3.11 + NumPy 1.26.4. Para ejecutar Code_Aster usando solo
+`fake_root` + `libs/`:
+
+```bash
+export ASTER_FAKE_ROOT="$HOME/fake_root"
+export ASTER_TMPDIR="$HOME/cache_aster"
+./libs/run_aster_portable.sh caso.export
+```
+
+El lanzador no usa `bash`, no sourcea `profile.sh` (que fija `PYTHONHOME` y
+`PATH` a Termux) y no modifica ningún binario. Ajusta `OMP_NUM_THREADS` y
+`OPENBLAS_NUM_THREADS` si quieres más hilos. La verificación aislada está en
+`smoke/verify_portable.sh` y el inventario en `libs/README.md`.
+
 ## Documentación
 
 - `README_SECUENCIAL.md`: guía detallada, decisiones, parches Android y
@@ -107,9 +124,10 @@ Los detalles están en `NOTA_RECOMPILACION_CODE_ASTER_OPENMP.md`.
 ## Estructura del repositorio
 
 Los 9 scripts de la cadena secuencial y el script OpenMP están en la raíz.
-También se conservan los scripts de la cadena MPI/paralela y de otros
-componentes (OpenMPI, PMIx, PRRTE, ParMETIS, PT-SCOTCH, ScaLAPACK, TFEL, OCCT,
-Tcl/Tk, Gmsh), que no forman parte de esta cadena secuencial.
+`libs/` contiene las dependencias externas y el runtime Python para ejecutar
+sin Termux. También se conservan los scripts de la cadena MPI/paralela y de
+otros componentes (OpenMPI, PMIx, PRRTE, ParMETIS, PT-SCOTCH, ScaLAPACK, TFEL,
+OCCT, Tcl/Tk, Gmsh), que no forman parte de esta cadena secuencial.
 
 Se eliminaron las versiones antiguas que quedaron sustituidas por los scripts
 validados:
@@ -135,6 +153,10 @@ No se debe ejecutar `pkg update`: el equipo validado usa GCC/GCC-Fortran 16 y
 degradarlo puede romper la cadena. El `python3` de Termux es 3.14; los módulos
 C de Code_Aster se compilan contra **Python 3.11** y los lanzadores eligen
 explícitamente un intérprete 3.11.
+
+Para **ejecutar** una instalación ya compilada no hace falta Termux: alcanza
+con `fake_root` y `libs/` (ver "Ejecución sin Termux"). Termux solo se usa
+para compilar y para el script de verificación.
 
 ## Notas Android
 
