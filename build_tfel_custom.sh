@@ -1,72 +1,112 @@
-#!/bin/bash
+#!/data/data/com.termux/files/usr/bin/bash
 set -euo pipefail
+
+# ---------- Configuracion autocontenida ----------
+# Herramienta opcional de la cadena LP64. Compila TFEL/MFront con C++17,
+# MFront, Cyrano y AsterInterface (la interfaz que usa Code_Aster).
+# No forma parte de los 9 pasos secuenciales y nunca debe escribir en
+# fake_root64.
+export APP_PREFIX="${APP_PREFIX:-/data/data/com.diamon.aster/files/usr}"
+export DESTDIR="${DESTDIR:-${DEST_DIR:-$HOME/fake_root}}"
+export FAKE_USR="${FAKE_USR:-$DESTDIR$APP_PREFIX}"
+export TMX_PREFIX="${TMX_PREFIX:-/data/data/com.termux/files/usr}"
+JOBS="${JOBS:-$(nproc)}"
+
+log() {
+  printf '\n=== %s ===\n' "$*"
+}
+
+warn() {
+  printf 'ADVERTENCIA: %s\n' "$*" >&2
+}
+
+die() {
+  printf 'ERROR: %s\n' "$*" >&2
+  exit 1
+}
+
+need_cmd() {
+  local cmd
+  for cmd in "$@"; do
+    command -v "$cmd" >/dev/null 2>&1 \
+      || die "Falta '$cmd' en PATH. Instala los prerrequisitos antes de continuar."
+  done
+}
+
+need_file() {
+  [ -e "$1" ] || die "Falta el archivo: $1"
+}
+
+case "$DESTDIR" in
+  *fake_root64*)
+    die "DESTDIR=$DESTDIR es la cadena ILP64. Este script es para fake_root (LP64)."
+    ;;
+esac
 
 cd "$HOME" || exit 1
 
-export APP_PREFIX="/data/data/com.diamon.aster/files/usr"
-export DESTDIR="$HOME/fake_root"
-export FAKE_USR="$DESTDIR$APP_PREFIX"
-export TMX_PREFIX="/data/data/com.termux/files/usr"
-
 mkdir -p "$FAKE_USR/include" "$FAKE_USR/lib" "$FAKE_USR/bin" "$FAKE_USR/share"
 
-echo "=== Usando Python 3.11 pre-instalado ==="
-PY311_BIN="/data/data/com.termux/files/usr/bin/python3.11"
-if [ ! -x "$PY311_BIN" ]; then
-  echo "ERROR: No se encontró python3.11 en $PY311_BIN"
-  exit 1
-fi
-echo "=== Python seleccionado: $PY311_BIN ==="
+# No se ejecuta "pkg update": puede degradar GCC 16.
+need_cmd git cmake clang gfortran pkg-config readelf
+need_file "$TMX_PREFIX/lib/libandroid-shmem.so"
+need_file "$TMX_PREFIX/lib/libandroid-posix-semaphore.so"
+need_file "$TMX_PREFIX/lib/libandroid-execinfo.so"
+
+log "Usando Python 3.11 pre-instalado"
+PY311_BIN="${PY311_BIN:-$TMX_PREFIX/bin/python3.11}"
+[ -x "$PY311_BIN" ] || die "No se encontro python3.11 en $PY311_BIN"
+log "Python seleccionado: $PY311_BIN"
 
 export PATH="$FAKE_USR/bin:$TMX_PREFIX/bin:$PATH"
 export LD_LIBRARY_PATH="$FAKE_USR/lib:$TMX_PREFIX/lib:${LD_LIBRARY_PATH:-}"
 export PKG_CONFIG_PATH="$FAKE_USR/lib/pkgconfig:$TMX_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 
-export CC=clang
-export CXX=clang++
-export FC=gfortran
-export F77=gfortran
-export AR=llvm-ar
-export RANLIB=llvm-ranlib
-export LD=ld.lld
+export CC="${CC:-clang}"
+export CXX="${CXX:-clang++}"
+export FC="${FC:-gfortran}"
+export F77="${F77:-gfortran}"
+export AR="${AR:-llvm-ar}"
+export RANLIB="${RANLIB:-llvm-ranlib}"
+export LD="${LD:-ld.lld}"
 
 export CPPFLAGS="-I$FAKE_USR/include -I$TMX_PREFIX/include"
 export CFLAGS="-fPIC -fPIE -O2 -ffile-prefix-map=$DESTDIR= $CPPFLAGS"
-export CXXFLAGS="-fPIC -fPIE -O2 -ffile-prefix-map=$DESTDIR= $CPPFLAGS"
+export CXXFLAGS="-std=c++17 -fPIC -fPIE -O2 -ffile-prefix-map=$DESTDIR= $CPPFLAGS"
 export FFLAGS="-fPIC -fPIE -O2"
 export FCFLAGS="-fPIC -fPIE -O2"
 
-# CORRECCIÓN 1: Se añade -lexecinfo. TFEL maneja excepciones C++ complejas y trazas de error;
-# al tener instalado libandroid-execinfo, evitamos "undefined reference to backtrace" en tiempo de ejecución.
-export SHARED_LDFLAGS="-Wl,-z,max-page-size=16384 -L$FAKE_USR/lib -L$TMX_PREFIX/lib -lexecinfo -landroid-posix-semaphore -landroid-shmem -lpthread"
-export EXE_LDFLAGS="-pie -Wl,-z,max-page-size=16384 -L$FAKE_USR/lib -L$TMX_PREFIX/lib -lexecinfo -landroid-posix-semaphore -landroid-shmem -lpthread"
+# TFEL maneja excepciones C++ y trazas de error; libandroid-execinfo evita
+# referencias indefinidas a backtrace en tiempo de ejecucion.
+export SHARED_LDFLAGS="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -L$FAKE_USR/lib -L$TMX_PREFIX/lib -lexecinfo -landroid-posix-semaphore -landroid-shmem -lpthread"
+export EXE_LDFLAGS="-pie -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -L$FAKE_USR/lib -L$TMX_PREFIX/lib -lexecinfo -landroid-posix-semaphore -landroid-shmem -lpthread"
 
 export CMAKE_PREFIX_PATH="$FAKE_USR;$TMX_PREFIX"
 
 SRC="$HOME/tfel"
 BUILD="$HOME/tfel-build"
+TFEL_REF="${TFEL_REF:-}"
 
 rm -rf "$SRC" "$BUILD"
 
-echo "=== Clonando TFEL/MFront ==="
-git clone --depth 1 https://github.com/thelfer/tfel.git "$SRC"
+if [ -n "$TFEL_REF" ]; then
+  log "Clonando TFEL/MFront ($TFEL_REF)"
+  git clone --depth 1 --branch "$TFEL_REF" https://github.com/thelfer/tfel.git "$SRC"
+else
+  log "Clonando TFEL/MFront (rama por defecto)"
+  git clone --depth 1 https://github.com/thelfer/tfel.git "$SRC"
+fi
 
 mkdir -p "$BUILD"
 cd "$BUILD" || exit 1
 
-echo "=== Verificando nombre real de la opción Aster en el árbol de fuentes ==="
+log "Verificando opcion Aster en el arbol de fuentes"
 grep -ri "aster" "$SRC/CMakeLists.txt" 2>/dev/null | grep -i "option" || true
 grep -rli "enable-aster" "$SRC" --include="CMakeLists.txt" 2>/dev/null || true
 
-echo "=== Configurando TFEL/MFront ==="
-# CORRECCIÓN 2: Se inyecta RPATH explícito. Si no lo hacemos, cuando Code_Aster intente
-# invocar las librerías dinámicas de TFEL fuera de Termux, no sabrá dónde encontrarse entre sí.
-# CORRECCIÓN 3 (LA CRÍTICA): Se añade -Denable-aster=ON. Sin esta bandera, CMake nunca
-# construye la interfaz específica de Code_Aster y por eso "libAsterInterface" no se genera,
-# lo que hace fallar el ./waf configure de Code_Aster con "Checking for library AsterInterface: not found".
-# CORRECCIÓN 4: -Denable-mfront=ON y -Denable-cyrano=ON explícitos, ya que Code_Aster
-# también usa la interfaz Cyrano de MFront para ciertos comportamientos y algunas versiones
-# de TFEL desactivan estos módulos por defecto si no se declaran.
+log "Configurando TFEL/MFront"
+# -Denable-aster=ON genera libAsterInterface, que Code_Aster busca en waf.
+# C++17 es obligatorio para las versiones recientes de TFEL.
 export Python_EXECUTABLE="$PY311_BIN"
 
 cmake "$SRC" \
@@ -78,6 +118,9 @@ cmake "$SRC" \
   -DPython_EXECUTABLE="$PY311_BIN" \
   -DCMAKE_C_COMPILER="$CC" \
   -DCMAKE_CXX_COMPILER="$CXX" \
+  -DCMAKE_CXX_STANDARD=17 \
+  -DCMAKE_CXX_STANDARD_REQUIRED=ON \
+  -DCMAKE_CXX_EXTENSIONS=OFF \
   -DCMAKE_Fortran_COMPILER="$FC" \
   -DCMAKE_C_FLAGS="$CFLAGS" \
   -DCMAKE_CXX_FLAGS="$CXXFLAGS" \
@@ -109,13 +152,13 @@ cmake "$SRC" \
   -Denable-lsdyna=OFF \
   -Denable-zmat=OFF
 
-echo "=== Compilando TFEL/MFront con todos los núcleos ==="
-cmake --build . -j"$(nproc)" --verbose
+log "Compilando TFEL/MFront"
+cmake --build . -j"$JOBS" --verbose
 
-echo "=== Instalando TFEL/MFront ==="
+log "Instalando TFEL/MFront"
 DESTDIR="$DESTDIR" cmake --install .
 
-echo "=== Binarios instalados ==="
+log "Binarios instalados"
 find "$FAKE_USR/bin" -maxdepth 1 \( \
   -name 'mfront*' -o \
   -name 'mtest*' -o \
@@ -123,54 +166,50 @@ find "$FAKE_USR/bin" -maxdepth 1 \( \
   -name 'tfel-check*' \
 \) | sort || true
 
-echo "=== Bibliotecas TFEL instaladas ==="
+log "Bibliotecas TFEL instaladas"
 find "$FAKE_USR/lib" -maxdepth 1 \( \
   -name 'libTFEL*' -o \
   -name 'libMFront*' \
 \) | sort | head -n 300 || true
 
-echo "=== VERIFICACIÓN CRÍTICA: libAsterInterface ==="
+log "Verificacion critica: libAsterInterface"
 ASTER_LIB="$(find "$FAKE_USR/lib" -maxdepth 1 -iname 'libAsterInterface*' | head -n 1 || true)"
 if [ -n "${ASTER_LIB:-}" ] && [ -f "$ASTER_LIB" ]; then
-  echo "OK: libAsterInterface encontrada en: $ASTER_LIB"
+  log "libAsterInterface encontrada en: $ASTER_LIB"
   readelf -d "$ASTER_LIB" | grep NEEDED || true
 else
-  echo "ERROR CRÍTICO: libAsterInterface.so NO se generó."
-  echo "Revisa la salida del grep de arriba para confirmar el nombre exacto de la opción CMake"
-  echo "en esta versión de TFEL (puede variar entre 'enable-aster' y otras variantes)."
-  exit 1
+  die "libAsterInterface.so NO se genero. Revisa la opcion -Denable-aster=ON."
 fi
 
-echo "=== Share / CMake instalados ==="
+log "Share / CMake instalados"
 find "$FAKE_USR/share" -maxdepth 4 \( \
   -iname '*tfel*' -o \
   -iname '*mfront*' \
 \) | sort | head -n 300 || true
 
-echo "=== Test rápido de tfel-config ==="
+log "Test rapido de tfel-config"
 TFELCFG="$(find "$FAKE_USR/bin" -maxdepth 1 -type f -name 'tfel-config*' | head -n 1 || true)"
 if [ -n "${TFELCFG:-}" ] && [ -x "$TFELCFG" ]; then
   "$TFELCFG" --include-path || true
+  log "Estandar C++ usado por TFEL"
+  "$TFELCFG" --cxx-standard || true
+
+  log "Flags de compilacion recomendados por TFEL"
+  "$TFELCFG" --compiler-flags || true
 fi
 
-echo "=== Test rápido de mfront ==="
+log "Test rapido de mfront"
 MFRONT_BIN="$(find "$FAKE_USR/bin" -maxdepth 1 -type f -name 'mfront*' | head -n 1 || true)"
 if [ -n "${MFRONT_BIN:-}" ] && [ -x "$MFRONT_BIN" ]; then
   "$MFRONT_BIN" --help 2>/dev/null | head -n 20 || true
 fi
 
-echo "=== Dependencias de una biblioteca TFEL ==="
+log "Dependencias de una biblioteca TFEL"
 TFEL_SO="$(find "$FAKE_USR/lib" -maxdepth 1 -name 'libTFEL*.so' | head -n 1 || true)"
 if [ -n "${TFEL_SO:-}" ] && [ -f "$TFEL_SO" ]; then
   readelf -d "$TFEL_SO" | grep NEEDED || true
-  echo "=== Alineación 16KB ==="
+  log "Alineacion 16KB"
   readelf -l "$TFEL_SO" | grep LOAD || true
 fi
 
-echo "=== Dependencias de tfel-check ==="
-TFEL_CHECK_BIN="$(find "$BUILD" -type f -name 'tfel-check*' | head -n 1 || true)"
-if [ -n "${TFEL_CHECK_BIN:-}" ] && [ -f "$TFEL_CHECK_BIN" ]; then
-  readelf -d "$TFEL_CHECK_BIN" | grep NEEDED || true
-fi
-
-echo "=== TFEL/MFront compilado correctamente (con AsterInterface) ==="
+log "TFEL/MFront compilado correctamente (con AsterInterface y C++17)"

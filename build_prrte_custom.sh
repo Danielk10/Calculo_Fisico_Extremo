@@ -1,71 +1,112 @@
-#!/bin/bash
+#!/data/data/com.termux/files/usr/bin/bash
 set -euo pipefail
+
+# ---------- Configuracion autocontenida ----------
+# Herramienta opcional de la cadena LP64 (MPI/paralela). No forma parte de los
+# 9 pasos secuenciales y nunca debe escribir en fake_root64.
+export APP_PREFIX="${APP_PREFIX:-/data/data/com.diamon.aster/files/usr}"
+export DESTDIR="${DESTDIR:-${DEST_DIR:-$HOME/fake_root}}"
+export FAKE_USR="${FAKE_USR:-$DESTDIR$APP_PREFIX}"
+export TMX_PREFIX="${TMX_PREFIX:-/data/data/com.termux/files/usr}"
+JOBS="${JOBS:-$(nproc)}"
+
+log() {
+  printf '\n=== %s ===\n' "$*"
+}
+
+warn() {
+  printf 'ADVERTENCIA: %s\n' "$*" >&2
+}
+
+die() {
+  printf 'ERROR: %s\n' "$*" >&2
+  exit 1
+}
+
+need_cmd() {
+  local cmd
+  for cmd in "$@"; do
+    command -v "$cmd" >/dev/null 2>&1 \
+      || die "Falta '$cmd' en PATH. Instala los prerrequisitos antes de continuar."
+  done
+}
+
+need_file() {
+  [ -e "$1" ] || die "Falta el archivo: $1"
+}
+
+case "$DESTDIR" in
+  *fake_root64*)
+    die "DESTDIR=$DESTDIR es la cadena ILP64. Este script es para fake_root (LP64)."
+    ;;
+esac
 
 cd "$HOME" || exit 1
 
-export APPPREFIX="/data/data/com.diamon.aster/files/usr"
-export DESTDIR="$HOME/fake_root"
-export FAKEUSR="$DESTDIR$APPPREFIX"
-export TMXPREFIX="/data/data/com.termux/files/usr"
+mkdir -p "$FAKE_USR/include" "$FAKE_USR/lib" "$FAKE_USR/bin" "$FAKE_USR/lib/pkgconfig"
 
-# Asegurar directorios base
-mkdir -p "$FAKEUSR/include" "$FAKEUSR/lib" "$FAKEUSR/bin" "$FAKEUSR/lib/pkgconfig"
+# No se ejecuta "pkg update": puede degradar GCC 16.
+need_cmd wget tar make clang pkg-config readelf
+need_file "$TMX_PREFIX/lib/libandroid-shmem.so"
+need_file "$TMX_PREFIX/lib/libandroid-posix-semaphore.so"
+need_file "$FAKE_USR/lib/libpmix.so"
+need_file "$FAKE_USR/lib/libhwloc.so"
+need_file "$FAKE_USR/lib/libevent.so"
+need_file "$FAKE_USR/lib/pkgconfig/pmix.pc"
 
-# ==============================================================================
-# ESTRATEGIA: RESGUARDAR ARCHIVOS .LA (SIN BORRAR NADA)
-# ==============================================================================
-LA_BACKUP="$HOME/la_files_backup"
+export CC="${CC:-clang}"
+export CXX="${CXX:-clang++}"
+export AR="${AR:-llvm-ar}"
+export RANLIB="${RANLIB:-llvm-ranlib}"
+export LD="${LD:-ld.lld}"
+
+# PRRTE se niega a compilar si encuentra archivos .la de PMIx en el prefijo.
+# Se apartan temporalmente y se restauran SIEMPRE al salir, incluso si falla.
+LA_BACKUP="$HOME/la_files_backup_prrte"
 rm -rf "$LA_BACKUP"
 mkdir -p "$LA_BACKUP"
 
-if [ -d "$FAKEUSR/lib" ]; then
-  echo "=== Resguardando archivos .la temporalmente para la compilación ==="
-  find "$FAKEUSR/lib" -name "*.la" -exec mv {} "$LA_BACKUP/" \; 2>/dev/null || true
+restore_la_files() {
+  if [ -d "$LA_BACKUP" ]; then
+    find "$LA_BACKUP" -maxdepth 1 -name '*.la' -exec mv -f {} "$FAKE_USR/lib/" \; 2>/dev/null || true
+    rmdir "$LA_BACKUP" 2>/dev/null || true
+  fi
+}
+trap restore_la_files EXIT INT TERM
+
+if [ -d "$FAKE_USR/lib" ]; then
+  log "Apartando archivos .la temporalmente"
+  find "$FAKE_USR/lib" -maxdepth 1 -name '*.la' -exec mv -f {} "$LA_BACKUP/" \; 2>/dev/null || true
 fi
 
-# Instalar dependencias necesarias en Termux
-pkg update -y
-pkg install -y wget tar make autoconf automake libtool pkg-config clang binutils \
-  coreutils findutils grep sed perl
-
-# Configurar compiladores
-export CC=clang
-export CXX=clang++
-export AR=llvm-ar
-export RANLIB=llvm-ranlib
-export LD=ld.lld
-
-# ==============================================================================
-# SOLUCIÓN: Crear micro-biblioteca de compatibilidad para Android (rindex y getdtablesize)
-# ==============================================================================
-echo "=== Creando parches de compatibilidad para Android Bionic ==="
-echo '
-#include <unistd.h>
-#include <string.h>
-int getdtablesize(void) { 
-    return sysconf(_SC_OPEN_MAX); 
-}
-char *rindex(const char *s, int c) { 
-    return strrchr(s, c); 
-}
-' > "$HOME/prrte_compat.c"
-$CC -fPIC -O2 -c "$HOME/prrte_compat.c" -o "$HOME/prrte_compat.o"
-$AR rcs "$FAKEUSR/lib/libprrte_compat.a" "$HOME/prrte_compat.o"
-rm -f "$HOME/prrte_compat.c" "$HOME/prrte_compat.o"
-
-# Inclusión de cabeceras de la raíz simulada y subcarpeta pmix
-export PATH="$FAKEUSR/bin:$TMXPREFIX/bin:$PATH"
-export CPPFLAGS="-I$FAKEUSR/include -I$FAKEUSR/include/pmix -I$TMXPREFIX/include"
+export PATH="$FAKE_USR/bin:$TMX_PREFIX/bin:$PATH"
+export CPPFLAGS="-I$FAKE_USR/include -I$FAKE_USR/include/pmix -I$TMX_PREFIX/include"
 export CFLAGS="-fPIC -fPIE -O2 -ffile-prefix-map=$DESTDIR= -Wno-error=implicit-function-declaration $CPPFLAGS"
 export CXXFLAGS="-fPIC -fPIE -O2 -ffile-prefix-map=$DESTDIR= -Wno-error=implicit-function-declaration $CPPFLAGS"
 
-# NOTA: Se añade '-lprrte_compat' al final de LDFLAGS para resolver los símbolos ausentes
-export LDFLAGS="-pie -Wl,-z,max-page-size=16384 -L$FAKEUSR/lib -L$TMXPREFIX/lib -lprrte_compat"
-export PKG_CONFIG_PATH="$FAKEUSR/lib/pkgconfig:$TMXPREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
-export LD_LIBRARY_PATH="$FAKEUSR/lib:$TMXPREFIX/lib:${LD_LIBRARY_PATH:-}"
+# Micro-biblioteca de compatibilidad para Android Bionic (rindex/getdtablesize).
+log "Creando compatibilidad Bionic para PRRTE"
+cat > "$HOME/prrte_compat.c" <<'EOF'
+#include <unistd.h>
+#include <string.h>
 
-# Versión y rutas de PRRTE
-VER="3.0.13"
+int getdtablesize(void) {
+    return sysconf(_SC_OPEN_MAX);
+}
+
+char *rindex(const char *s, int c) {
+    return strrchr(s, c);
+}
+EOF
+"$CC" -fPIC -O2 -c "$HOME/prrte_compat.c" -o "$HOME/prrte_compat.o"
+"$AR" rcs "$FAKE_USR/lib/libprrte_compat.a" "$HOME/prrte_compat.o"
+rm -f "$HOME/prrte_compat.c" "$HOME/prrte_compat.o"
+
+export LDFLAGS="-pie -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -L$FAKE_USR/lib -L$TMX_PREFIX/lib -lprrte_compat"
+export PKG_CONFIG_PATH="$FAKE_USR/lib/pkgconfig:$TMX_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+export LD_LIBRARY_PATH="$FAKE_USR/lib:$TMX_PREFIX/lib:${LD_LIBRARY_PATH:-}"
+
+VER="${PRRTE_VERSION:-3.0.13}"
 TAR="$HOME/prrte-${VER}.tar.gz"
 SRC="$HOME/prrte-${VER}"
 BUILD="$HOME/prrte-build-${VER}"
@@ -73,29 +114,29 @@ BUILD="$HOME/prrte-build-${VER}"
 rm -rf "$SRC" "$BUILD"
 rm -f "$TAR"
 
-# Descarga y extracción
+log "Descargando PRRTE $VER"
 wget -O "$TAR" "https://github.com/openpmix/prrte/releases/download/v${VER}/prrte-${VER}.tar.gz"
 tar -xzf "$TAR" -C "$HOME"
+rm -f "$TAR"
 
 mkdir -p "$BUILD"
 cd "$BUILD" || exit 1
 
-# Verificar detección de dependencias antes de configurar
-echo "=== Verificando dependencias en fake_root ==="
-PKG_CONFIG_PATH="$FAKEUSR/lib/pkgconfig:$PKG_CONFIG_PATH" pkg-config --modversion pmix || true
-PKG_CONFIG_PATH="$FAKEUSR/lib/pkgconfig:$PKG_CONFIG_PATH" pkg-config --modversion hwloc || true
-PKG_CONFIG_PATH="$FAKEUSR/lib/pkgconfig:$PKG_CONFIG_PATH" pkg-config --modversion libevent || true
+log "Verificando dependencias en fake_root"
+pkg-config --modversion pmix
+pkg-config --modversion hwloc
+pkg-config --modversion libevent
 
 set +e
 bash "$SRC/configure" \
-  --prefix="$APPPREFIX" \
-  --libdir="$APPPREFIX/lib" \
+  --prefix="$APP_PREFIX" \
+  --libdir="$APP_PREFIX/lib" \
   --disable-static \
   --enable-shared \
   --disable-debug \
-  --with-libevent="$FAKEUSR" \
-  --with-hwloc="$FAKEUSR" \
-  --with-pmix="$FAKEUSR" \
+  --with-libevent="$FAKE_USR" \
+  --with-hwloc="$FAKE_USR" \
+  --with-pmix="$FAKE_USR" \
   CC="$CC" \
   CXX="$CXX" \
   CPPFLAGS="$CPPFLAGS" \
@@ -107,34 +148,24 @@ cfg_status=$?
 set -e
 
 if [ "$cfg_status" -ne 0 ]; then
-  # RECOVERY: Si falla el configure, restaurar de todos modos
-  if [ -d "$LA_BACKUP" ] && [ "$(ls -A "$LA_BACKUP" 2>/dev/null)" ]; then
-    mv "$LA_BACKUP"/*.la "$FAKEUSR/lib/" 2>/dev/null || true
-  fi
   tail -n 120 config.log || true
   exit "$cfg_status"
 fi
 
-# Compilación e instalación
-make -j"$(nproc)"
+make -j"$JOBS"
 make install DESTDIR="$DESTDIR"
 
-# ==============================================================================
-# RESTAURACIÓN: DEVOLVER ARCHIVOS .LA A SU ESTADO Y RUTA ORIGINAL
-# ==============================================================================
-if [ -d "$LA_BACKUP" ] && [ "$(ls -A "$LA_BACKUP" 2>/dev/null)" ]; then
-  echo "=== Restaurando archivos .la resguardados a su ubicación original ==="
-  mv "$LA_BACKUP"/*.la "$FAKEUSR/lib/" 2>/dev/null || true
-  rm -rf "$LA_BACKUP"
-fi
+# Restauracion inmediata; el trap queda como red de seguridad.
+restore_la_files
+trap - EXIT INT TERM
 
-echo "=== Binarios de PRRTE instalados ==="
-find "$FAKEUSR/bin" -maxdepth 1 \( -name 'prte*' -o -name 'pterm*' -o -name 'prun*' \) | sort || true
+log "Binarios de PRRTE instalados"
+find "$FAKE_USR/bin" -maxdepth 1 \( -name 'prte*' -o -name 'pterm*' -o -name 'prun*' \) | sort || true
 
-echo "=== Bibliotecas de PRRTE instaladas ==="
-find "$FAKEUSR/lib" -maxdepth 1 -name 'libprrte*.so*' | sort || true
+log "Bibliotecas de PRRTE instaladas"
+find "$FAKE_USR/lib" -maxdepth 1 -name 'libprrte*.so*' | sort || true
 
-echo "=== Dependencias de libprrte.so ==="
-if [ -f "$FAKEUSR/lib/libprrte.so" ]; then
-  readelf -d "$FAKEUSR/lib/libprrte.so" | grep NEEDED || true
+log "Dependencias de libprrte.so"
+if [ -f "$FAKE_USR/lib/libprrte.so" ]; then
+  readelf -d "$FAKE_USR/lib/libprrte.so" | grep NEEDED || true
 fi

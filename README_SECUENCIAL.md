@@ -1,13 +1,15 @@
 # Code_Aster 15.5.0 - cadena secuencial para Termux
 
 Esta carpeta contiene **9 scripts independientes** para compilar Code_Aster
-15.5.0 secuencial. Cada script se puede ejecutar solo: no hay `common.sh` ni
-`build_all_sequential.sh`.
+15.5.0 secuencial. Cada script se puede ejecutar solo: no hay `common.sh` ni un
+lanzador `build_all.sh`; se ejecutan manualmente en orden.
 
 El orden sí es obligatorio porque cada script consume lo que deja el anterior.
 Los scripts también están en el repositorio `~/Calculo_Fisico_Extremo`.
 
-No se compilan OpenMPI, PMIx, PRRTE, PT-SCOTCH, ParMETIS ni ScaLAPACK.
+No se compilan OpenMPI, PMIx, PRRTE, PT-SCOTCH, ParMETIS ni ScaLAPACK en esta
+cadena. Los scripts opcionales de herramientas (Tcl/Tk, TFEL, OCCT, Gmsh) y de
+la cadena MPI están documentados en `README_HERRAMIENTAS.md`.
 
 ## Versiones fijadas
 
@@ -344,5 +346,6 @@ el lanzador no usa `profile.sh` ni bash. Detalles en `libs/README.md` y
   existe un `deps.env` antiguo, lo reutiliza, pero no es obligatorio.
 - Si falta Boost, vuelve a ejecutar `build_boost_custom.sh`. Si falta NumPy,
   vuelve a ejecutar `build_numpy_custom.sh`.
-- No se toca `~/Calculo_Fisico_Extremo`. Los scripts paralelos de esa copia no
-  forman parte de esta cadena secuencial.
+- No se toca `~/Calculo_Fisico_Extremo`. Los scripts de herramientas y de la
+  cadena MPI de esa copia son opcionales y se documentan en
+  `README_HERRAMIENTAS.md`; no forman parte de esta cadena secuencial.

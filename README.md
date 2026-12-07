@@ -173,6 +173,9 @@ Sin `libbibcxx.so` real, `libaster.so` no arranca; el resto de `fake_root` y
 
 - `README_SECUENCIAL.md`: guía detallada, decisiones, parches Android y
   solución de problemas.
+- `README_HERRAMIENTAS.md`: herramientas opcionales (Tcl/Tk, TFEL, OCCT,
+  Gmsh) y cadena MPI/paralela (OpenMPI, PMIx, PRRTE, ParMETIS, PT-SCOTCH,
+  ScaLAPACK).
 - `NOTA_RECOMPILACION_CODE_ASTER_OPENMP.md`: diseño y verificación de la
   variante OpenMP.
 
@@ -180,9 +183,20 @@ Sin `libbibcxx.so` real, `libaster.so` no arranca; el resto de `fake_root` y
 
 Los 9 scripts de la cadena secuencial y el script OpenMP están en la raíz.
 `libs/` contiene las dependencias externas y el runtime Python para ejecutar
-sin Termux. También se conservan los scripts de la cadena MPI/paralela y de
-otros componentes (OpenMPI, PMIx, PRRTE, ParMETIS, PT-SCOTCH, ScaLAPACK, TFEL,
-OCCT, Tcl/Tk, Gmsh), que no forman parte de esta cadena secuencial.
+sin Termux.
+
+También están en la raíz los scripts de herramientas y de la cadena
+MPI/paralela. Son opcionales, no forman parte de la cadena validada y se
+documentan en `README_HERRAMIENTAS.md`:
+
+- Herramientas: `build_tcl_custom.sh`, `build_tk_custom.sh`,
+  `build_tfel_custom.sh`, `build_occt_custom.sh`,
+  `build_gmsh_hdf5_custom.sh`.
+- MPI/paralela: `build_hwloc_custom.sh`, `build_libevent_custom.sh`,
+  `build_pmix_custom.sh`, `build_prrte_custom.sh`,
+  `build_openmpi_5_custom.sh`, `build_parmetis_custom_64.sh`,
+  `build_scotch_ptscotch_custom_64.sh`, `build_scalapack_custom.sh`,
+  `build_codeaster_parallel.sh`.
 
 Se eliminaron las versiones antiguas que quedaron sustituidas por los scripts
 validados:
@@ -192,6 +206,8 @@ validados:
 - `build_numpy_from_source.sh`
 - `build_mumps_custom_sequential_64.sh`
 - `build_mumps_customl_64.sh`
+- `build_tfel_custom_cxx17.sh` (su contenido C++17 se fusionó en
+  `build_tfel_custom.sh`)
 
 ## Requisitos
 
