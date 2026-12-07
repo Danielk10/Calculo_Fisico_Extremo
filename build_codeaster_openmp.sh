@@ -2,12 +2,13 @@
 set -euo pipefail
 
 # ---------- Configuracion autocontenida (OpenMP solo en Fortran) ----------
-# Este script se ejecuta despues de la cadena secuencial.
-# Recompila Code_Aster con OpenMP en Fortran y libgomp, sin libomp:
+# Paso 9 de la cadena secuencial. Compila Code_Aster desde el codigo fuente
+# usando las dependencias ya instaladas en fake_root, con OpenMP en Fortran y
+# libgomp, sin libomp:
 #   - C/C++ se compilan SIN -fopenmp (no se enlaza libomp).
 #   - Fortran usa -fopenmp -DASTER_HAVE_OPENMP.
 #   - libbibfor.so lo enlaza gfortran con -fopenmp y libgomp.a.
-# No crea respaldos: si quieres conservar la build secuencial, copia fake_root
+# No crea respaldos: si quieres conservar una build anterior, copia fake_root
 # antes de ejecutar este script.
 export APP_PREFIX="${APP_PREFIX:-/data/data/com.diamon.aster/files/usr}"
 export DESTDIR="${DESTDIR:-${DEST_DIR:-$HOME/fake_root}}"

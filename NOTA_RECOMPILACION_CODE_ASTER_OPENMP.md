@@ -1,10 +1,11 @@
-# Nota: recompilación de Code_Aster 15.5.0 con OpenMP
+# Nota: Code_Aster 15.5.0 con OpenMP (cadena secuencial)
 
-**Fecha:** 2026-12-05 (actualizada el 2026-12-06)  
+**Fecha:** 2026-12-05 (actualizada el 2026-12-07)  
 **Estado:** la build OpenMP se compiló y verificó en este Termux el
-2026-12-06. `fake_root` contiene la instalación OpenMP; la build secuencial
-queda archivada en `~/fake_root_code_aster.tar.gz`. `libbibfor.so` enlaza
-`libgomp.a` de forma estática y no depende de `libomp`.
+2026-12-06. `fake_root` contiene la instalación OpenMP, que es la build
+secuencial estándar del repositorio. La antigua variante sin OpenMP se
+eliminó; la build anterior queda archivada en `~/fake_root_code_aster.tar.gz`.
+`libbibfor.so` enlaza `libgomp.a` de forma estática y no depende de `libomp`.
 
 ---
 
@@ -50,9 +51,10 @@ Ventaja: un único runtime OpenMP (`libgomp`), sin mezclar `libomp` y `libgomp` 
 
 ### 3.1 Script `build_codeaster_openmp.sh`
 
-El repositorio incluye `build_codeaster_openmp.sh`, derivado del secuencial
-validado. Instala sobre `fake_root` y no crea respaldos: haz tu propia copia
-antes de ejecutarlo. Ya implementa los cambios de las secciones siguientes.
+El repositorio incluye `build_codeaster_openmp.sh`, que es el paso 9 de la
+cadena secuencial y sustituye al antiguo script sin OpenMP. Instala sobre
+`fake_root` y no crea respaldos: haz tu propia copia antes de ejecutarlo. Ya
+implementa los cambios de las secciones siguientes.
 
 #### a) Mantener `--disable-openmp` en `waf configure`
 

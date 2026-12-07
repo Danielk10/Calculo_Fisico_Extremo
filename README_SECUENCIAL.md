@@ -76,15 +76,18 @@ la cadena MPI están documentados en `README_HERRAMIENTAS.md`.
   antes, el configure no lo encuentra completo y desactiva MUMPS en silencio
   (`ASTER_HAVE_MUMPS` indefinido). El script fuerza `--enable-mumps` y
   verifica la configuración generada.
-- **La cadena es secuencial.** No se activa MPI ni OpenMP; Code_Aster se
-  configura con `--disable-openmp` y sin `ENABLE_MPI`.
+- **La cadena es secuencial (sin MPI).** El paso 9 (`build_codeaster_openmp.sh`)
+  compila Code_Aster con OpenMP solo en Fortran; el resto de la cadena no usa
+  OpenMP. `waf configure` usa `--disable-openmp` a propósito para que waf no
+  añada `-fopenmp` a clang/clang++ ni enlace `libomp`; `-fopenmp` y `libgomp`
+  se añaden manualmente en los flags de Fortran.
 - Se separan `EXE_LDFLAGS` y `SHARED_LDFLAGS` en las dependencias y se usa
   alineacion de 16 KB (`max-page-size` y `common-page-size`).
 
 ## Parches especificos de Termux/Android
 
 Estas correcciones se aplican automaticamente en
-`build_codeaster_sequential.sh` antes de `./waf configure` o entre
+`build_codeaster_openmp.sh` antes de `./waf configure` o entre
 `./waf build` y `./waf install`:
 
 - **Python 3.11 y formatos `#`:** `bibc/supervis/aster_core_module.c` define
@@ -169,7 +172,7 @@ chmod +x *.sh
 ./build_scotch_custom_sequential_64.sh
 ./build_mumps_custom_sequential.sh
 ./build_medfile_custom.sh
-./build_codeaster_sequential.sh
+./build_codeaster_openmp.sh
 ```
 
 El orden no es arbitrario:
@@ -187,10 +190,10 @@ El orden no es arbitrario:
 Cada script comprueba sus dependencias directas y aborta con un mensaje claro
 si falta algo. No intenta compilar dependencias ajenas ni borra `fake_root`.
 
-## Recompilacion con OpenMP
+## OpenMP (paso 9)
 
-La variante OpenMP ya se compiló y verificó sobre este `fake_root`. Para
-recompilar **solo Code_Aster** con OpenMP:
+El paso 9 compila **solo Code_Aster** con OpenMP sobre las dependencias ya
+instaladas en `fake_root`:
 
 ```bash
 ./build_codeaster_openmp.sh
@@ -211,7 +214,7 @@ Esta build se verificó con `smoke/verify_install.sh` y con
 ambos terminaron con `DIAGNOSTIC JOB : OK`.
 
 El script **no crea respaldos**: instala sobre `fake_root`. Si quieres
-conservar la build secuencial, copia `fake_root` antes de ejecutarlo.
+conservar una build anterior, copia `fake_root` antes de ejecutarlo.
 
 En ejecucion, reparte los 4 nucleos entre OpenMP y OpenBLAS, por ejemplo:
 
@@ -341,7 +344,7 @@ el lanzador no usa `profile.sh` ni bash. Detalles en `libs/README.md` y
   coincidencia, `nm` recibe `SIGPIPE` y el pipeline devuelve 141 aunque el
   simbolo exista. Eso hacia fallar la verificacion de MUMPS de forma
   intermitente.
-- `build_codeaster_sequential.sh` ya no exige `~/aster-deps/deps.env`. Detecta
+- `build_codeaster_openmp.sh` ya no exige `~/aster-deps/deps.env`. Detecta
   Python 3.11, `~/aster-deps/boost` y `numpy.get_include()` por su cuenta. Si
   existe un `deps.env` antiguo, lo reutiliza, pero no es obligatorio.
 - Si falta Boost, vuelve a ejecutar `build_boost_custom.sh`. Si falta NumPy,

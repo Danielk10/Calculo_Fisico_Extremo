@@ -11,10 +11,10 @@ fake_root/data/data/com.diamon.aster/files/usr
 No escriben en `~/fake_root64`, que es la cadena ILP64 independiente. Si
 detectan un `DESTDIR` que apunta a `fake_root64`, abortan.
 
-La cadena validada y documentada en `README.md` sigue siendo la secuencial
-(9 scripts) y su variante OpenMP (`build_codeaster_openmp.sh`). Los scripts de
-este documento son opcionales y se conservan porque fueron utilizados para
-las herramientas de CAD y para una variante MPI.
+La cadena validada y documentada en `README.md` es la secuencial de 9 pasos;
+su último paso (`build_codeaster_openmp.sh`) compila Code_Aster con OpenMP.
+Los scripts de este documento son opcionales y se conservan porque fueron
+utilizados para las herramientas de CAD y para las variantes MPI.
 
 ## Convenciones comunes
 

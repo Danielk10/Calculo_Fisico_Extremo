@@ -36,7 +36,7 @@ chmod +x *.sh
 ./build_scotch_custom_sequential_64.sh
 ./build_mumps_custom_sequential.sh
 ./build_medfile_custom.sh
-./build_codeaster_sequential.sh
+./build_codeaster_openmp.sh
 ```
 
 Cada paso:
@@ -69,8 +69,9 @@ EXECUTION_CODE_ASTER_EXIT=0
 
 ## OpenMP (solo Fortran)
 
-El repositorio incluye `build_codeaster_openmp.sh`, que recompila **solo
-Code_Aster**:
+El paso 9 de la cadena es `build_codeaster_openmp.sh`. Compila **solo
+Code_Aster** desde el código fuente, usando las dependencias ya instaladas en
+`fake_root`:
 
 ```bash
 ./build_codeaster_openmp.sh
@@ -79,7 +80,7 @@ Code_Aster**:
 Características:
 
 - No crea respaldos: instala sobre `fake_root`. Haz tu propia copia antes si
-  quieres conservar la build secuencial.
+  quieres conservar una build anterior.
 - Mantiene `--disable-openmp` para que waf no añada `-fopenmp` a clang/clang++.
 - Compila Fortran con `-fopenmp -DASTER_HAVE_OPENMP`.
 - **El enlace de `libbibfor.so` lo hace gfortran**, con `libgomp.a` estático.
@@ -181,9 +182,9 @@ Sin `libbibcxx.so` real, `libaster.so` no arranca; el resto de `fake_root` y
 
 ## Estructura del repositorio
 
-Los 9 scripts de la cadena secuencial y el script OpenMP están en la raíz.
-`libs/` contiene las dependencias externas y el runtime Python para ejecutar
-sin Termux.
+Los 9 scripts de la cadena secuencial (el último compila Code_Aster con
+OpenMP) están en la raíz. `libs/` contiene las dependencias externas y el
+runtime Python para ejecutar sin Termux.
 
 También están en la raíz los scripts de herramientas y de la cadena
 MPI/paralela. Son opcionales, no forman parte de la cadena validada y se
