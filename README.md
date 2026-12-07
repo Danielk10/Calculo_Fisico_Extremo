@@ -114,6 +114,61 @@ El lanzador no usa `bash`, no sourcea `profile.sh` (que fija `PYTHONHOME` y
 `OPENBLAS_NUM_THREADS` si quieres más hilos. La verificación aislada está en
 `smoke/verify_portable.sh` y el inventario en `libs/README.md`.
 
+## Clonar el repositorio: Git LFS y `libbibcxx.so`
+
+El repositorio no contiene solo scripts: incluye la instalación `fake_root`
+completa (~1,0 GB, 14.181 archivos) y `libs/` (~48 MB). GitHub limita los
+archivos normales a 100 MB, así que el binario más grande está en **Git LFS**:
+
+```
+fake_root/data/data/com.diamon.aster/files/usr/lib/aster/libbibcxx.so
+233.929.088 bytes (~224 MiB)
+```
+
+### Clonación correcta
+
+```bash
+pkg install git-lfs        # Termux; en Debian/Ubuntu: sudo apt install git-lfs
+git lfs install
+git clone https://github.com/Danielk10/Calculo_Fisico_Extremo.git
+cd Calculo_Fisico_Extremo
+git lfs pull
+```
+
+`git lfs install` se ejecuta una vez por usuario; `git lfs pull` descarga los
+objetos LFS que falten.
+
+### Comprobar que el binario está completo
+
+```bash
+cd fake_root/data/data/com.diamon.aster/files/usr/lib/aster
+ls -lh libbibcxx.so        # debe rondar 224M, no 130 bytes
+file libbibcxx.so          # ELF 64-bit LSB shared object, ARM aarch64
+cd -
+git lfs ls-files --long
+git lfs fsck
+```
+
+Si `ls` muestra un archivo de ~130 bytes o su contenido empieza por
+`version https://git-lfs.github.com/spec/v1`, es el **puntero** y falta el
+objeto LFS.
+
+### Si ya clonaste sin LFS
+
+```bash
+git lfs install
+git lfs pull
+```
+
+### No uses "Download ZIP"
+
+El ZIP de GitHub no incluye los objetos LFS: `libbibcxx.so` quedaría como
+puntero y Code_Aster fallaría al cargar `libaster.so`. Usa `git clone` +
+`git lfs pull`.
+
+Sin `libbibcxx.so` real, `libaster.so` no arranca; el resto de `fake_root` y
+`libs/` sí se clona con normalidad.
+
 ## Documentación
 
 - `README_SECUENCIAL.md`: guía detallada, decisiones, parches Android y

@@ -311,6 +311,11 @@ export ASTER_TMPDIR="$HOME/cache_aster"
 el lanzador no usa `profile.sh` ni bash. Detalles en `libs/README.md` y
 `smoke/verify_portable.sh`.
 
+> **Clonación:** el repositorio usa Git LFS para
+> `fake_root/.../lib/aster/libbibcxx.so` (233,9 MB). Ejecuta `git lfs install`
+> y `git lfs pull` después de clonar. Los detalles y la comprobación del
+> binario están en `README.md`, sección "Clonar el repositorio".
+
 ## Notas
 
 - `profile.sh` se genera con rutas absolutas al prefijo. El script lo hace
