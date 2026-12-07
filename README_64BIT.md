@@ -259,3 +259,21 @@ cd ~/Calculo_Fisico_Extremo
 ./64bit/verify_64bit.sh
 ~/fake_root64/data/data/com.diamon.aster/files/usr/bin/run_aster64 --version
 ```
+
+---
+
+## 10. Variante paralela 64-bit (OpenMPI)
+
+`build_codeaster_parallel_mumps64.sh` compila la misma cadena ILP64, pero con
+MPI activado en Code_Aster:
+
+```bash
+./build_codeaster_parallel_mumps64.sh
+```
+
+Antes deben existir en `fake_root64` ParMETIS, PT-SCOTCH, ScaLAPACK y MUMPS
+compilado con MPI e `INTSIZE64`; la cadena 01–09 no los incluye porque es
+secuencial. OpenMPI se toma de `fake_root` mediante `MPI_PREFIX` (su ABI C es
+común); define `MPI_PREFIX=$HOME/fake_root64` si lo compilas aparte.
+
+La variante LP64 equivalente es `build_codeaster_parallel_mumps32.sh`.

@@ -7,6 +7,18 @@ Guía de compilación **secuencial y OpenMP** de Code_Aster 15.5.0 para Termux
 La cadena secuencial y la variante **OpenMP solo en Fortran** (`libgomp`, sin
 `libomp`) están **compiladas y verificadas** en este Termux.
 
+## Variantes
+
+| Variante | Script | Prefijo |
+|---|---|---|
+| Secuencial LP64 (MUMPS 32) | `build_codeaster_openmp.sh` | `fake_root` |
+| Secuencial ILP64 (MUMPS 64) | `64bit/09_codeaster_64.sh` | `fake_root64` |
+| Paralela LP64 (OpenMPI, MUMPS 32) | `build_codeaster_parallel_mumps32.sh` | `fake_root` |
+| Paralela ILP64 (OpenMPI, MUMPS 64) | `build_codeaster_parallel_mumps64.sh` | `fake_root64` |
+
+Las dos variantes paralelas son opcionales y requieren OpenMPI, ParMETIS,
+PT-SCOTCH y ScaLAPACK; se detallan en `README_HERRAMIENTAS.md`.
+
 ## Versiones fijadas
 
 | Componente | Versión / revisión |
@@ -197,7 +209,8 @@ documentan en `README_HERRAMIENTAS.md`:
   `build_pmix_custom.sh`, `build_prrte_custom.sh`,
   `build_openmpi_5_custom.sh`, `build_parmetis_custom_64.sh`,
   `build_scotch_ptscotch_custom_64.sh`, `build_scalapack_custom.sh`,
-  `build_codeaster_parallel.sh`.
+  `build_codeaster_parallel_mumps32.sh` (LP64) y
+  `build_codeaster_parallel_mumps64.sh` (ILP64).
 
 Se eliminaron las versiones antiguas que quedaron sustituidas por los scripts
 validados:

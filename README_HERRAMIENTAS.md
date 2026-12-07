@@ -71,7 +71,14 @@ Notas:
 
 ## Cadena MPI / paralela
 
-Orden recomendado:
+Hay dos variantes MPI, según la cadena base:
+
+| Script | Base | Enteros | Resultado |
+|---|---|---|---|
+| `build_codeaster_parallel_mumps32.sh` | `fake_root` (LP64) | MUMPS 32 | Code_Aster 15.5.0 con MPI |
+| `build_codeaster_parallel_mumps64.sh` | `fake_root64` (ILP64) | MUMPS 64 | Code_Aster 15.5.0 con MPI |
+
+Orden recomendado para la variante LP64:
 
 ```bash
 ./build_hwloc_custom.sh
@@ -82,7 +89,7 @@ Orden recomendado:
 ./build_parmetis_custom_64.sh
 ./build_scotch_ptscotch_custom_64.sh
 ./build_scalapack_custom.sh
-./build_codeaster_parallel.sh
+./build_codeaster_parallel_mumps32.sh
 ```
 
 | Script | Resultado | Depende de |
@@ -95,25 +102,29 @@ Orden recomendado:
 | `build_parmetis_custom_64.sh` | ParMETIS 4.0.3 (64 bits) | OpenMPI, METIS 64 |
 | `build_scotch_ptscotch_custom_64.sh` | PT-SCOTCH 6.0.4 (64 bits) | OpenMPI, METIS 64 |
 | `build_scalapack_custom.sh` | ScaLAPACK 2.2.2 | OpenMPI, OpenBLAS |
-| `build_codeaster_parallel.sh` | Code_Aster 15.5.0 con MPI | todo lo anterior + cadena secuencial |
+| `build_codeaster_parallel_mumps32.sh` | Code_Aster LP64 con MPI | todo lo anterior + cadena secuencial |
+| `build_codeaster_parallel_mumps64.sh` | Code_Aster ILP64 con MPI | cadena 64 + ParMETIS/PT-SCOTCH/ScaLAPACK/MUMPS MPI en `fake_root64` |
 
-La cadena MPI reutiliza de la cadena secuencial:
+La variante LP64 reutiliza de la cadena secuencial:
 
 - OpenBLAS, METIS, SCOTCH/ESMUMPS, MUMPS, HDF5 y MED en `fake_root`.
 - Boost en `~/aster-deps/boost`.
 - NumPy 1.26.4 instalado para Python 3.11.
 
+La variante ILP64 usa OpenBLAS ILP64, METIS/SCOTCH/ParMETIS/PT-SCOTCH de
+64 bits, MUMPS con `INTSIZE64` y ScaLAPACK en `fake_root64`. OpenMPI se toma
+por defecto de `fake_root` (`MPI_PREFIX`), porque su ABI C es común; si se
+compila aparte, basta con definir `MPI_PREFIX=$HOME/fake_root64`.
+
 ### Limitación importante de MUMPS
 
-La cadena secuencial compila **MUMPS sin MPI**. Por eso
-`build_codeaster_parallel.sh` puede habilitar MPI para el ensamblaje y otras
-partes de Code_Aster, pero el solver MUMPS seguirá siendo secuencial. El
-script avisa de esta situación y no la oculta.
-
-Para un MUMPS realmente paralelo hay que recompilarlo con OpenMPI, ScaLAPACK
-y las opciones MPI correspondientes. Ese paso no está incluido en esta cadena
-porque el `fake_root` validado usa MUMPS secuencial (`for_aster`, enteros de
-32 bits).
+Las dos cadenas secuenciales (`build_codeaster_openmp.sh` y
+`64bit/09_codeaster_64.sh`) compilan **MUMPS sin MPI**. Los scripts
+paralelos habilitan MPI para el ensamblaje y otras partes de Code_Aster,
+pero el solver MUMPS seguirá siendo secuencial salvo que se recompile con
+OpenMPI y ScaLAPACK. El script `build_codeaster_parallel_mumps64.sh` exige
+que `libdmumps.so` enlace `libmpi.so`; el LP64 avisa y continúa con el MUMPS
+secuencial de `fake_root`.
 
 ### Aviso de estado
 
