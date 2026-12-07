@@ -40,7 +40,7 @@ ok() { printf 'OK: %s\n' "$*"; }
 section() { printf '\n=== %s ===\n' "$*"; }
 
 for path in "$FAKE_USR/lib/aster" "$FAKE_USR/lib" "$FAKE_USR/include"; do
-  [ -d "$path" ] || fail "falta $path. Ejecuta 64bit/build_all.sh."
+  [ -d "$path" ] || fail "falta $path. Ejecuta los pasos 01-09 en orden."
 done
 [ -x "$CC" ] || fail "falta clang en $CC"
 [ -x "$FC" ] || fail "falta gfortran en $FC"

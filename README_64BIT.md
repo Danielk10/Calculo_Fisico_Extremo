@@ -62,34 +62,12 @@ SCOTCH antes de MUMPS; HDF5 antes de MED; todo antes de Code_Aster.
 
 ---
 
-## 3. Compilación completa
+## 3. Compilación paso a paso
+
+Cada script se ejecuta por separado, en este orden exacto:
 
 ```bash
 cd ~/Calculo_Fisico_Extremo
-./64bit/build_all.sh
-```
-
-El orquestador:
-
-- rechaza un `DESTDIR` dentro de `~/fake_root`;
-- exige al menos 10 GB libres (`MIN_GB=N` para cambiar);
-- ejecuta los pasos 01→09 y guarda un log por paso en `~/aster-deps64/logs/`;
-- se detiene en el primer fallo.
-
-Opciones:
-
-```bash
-JOBS=4 ./64bit/build_all.sh            # paralelismo (por defecto 4)
-KEEP_SRC=1 ./64bit/build_all.sh        # conserva fuentes para depurar
-MIN_GB=12 ./64bit/build_all.sh         # exige más espacio
-./64bit/build_all.sh 05                # reanuda desde el paso 05
-```
-
-### Paso a paso
-
-Cada script se puede ejecutar solo, en el orden indicado:
-
-```bash
 ./64bit/01_openblas_ilp64.sh
 ./64bit/02_boost.sh
 ./64bit/03_numpy_ilp64.sh
@@ -100,6 +78,19 @@ Cada script se puede ejecutar solo, en el orden indicado:
 ./64bit/08_med.sh
 ./64bit/09_codeaster_64.sh
 ```
+
+No hay orquestador ni `common.sh`. Si un paso falla, se corrige y se vuelve a
+ejecutar ese mismo script antes de continuar con el siguiente. Cada paso
+reinstala sus propios artefactos en `fake_root64`.
+
+Antes de empezar, comprueba el espacio disponible:
+
+```bash
+df -h "$HOME"
+```
+
+Cada script avisa si detecta menos espacio del recomendado para su paso, pero no
+aborta; la comprobación fuerte es manual.
 
 Variables habituales:
 
@@ -223,8 +214,8 @@ cabeceras y `.pc`).
 
 | Síntoma | Causa / solución |
 |---------|------------------|
-| GitLab devuelve HTTP 429 | Límite de peticiones. Espera y reanuda con `./64bit/build_all.sh 09`. |
-| “espacio insuficiente” | Libera espacio, borra `~/aster-deps64/src`, o usa `MIN_GB=N`. |
+| GitLab devuelve HTTP 429 | Límite de peticiones. Espera y vuelve a ejecutar el paso que falló. |
+| “espacio insuficiente” | Libera espacio o borra `~/aster-deps64/src`; cada script solo avisa. |
 | OpenBLAS no es ILP64 | Revisa `openblas_config.h`: debe tener `OPENBLAS_USE64BITINT 1`. |
 | NumPy carga el de Termux | `PYTHONPATH` debe empezar por `fake_root64/.../site-packages`; usa el lanzador. |
 | Faltan `mumps_metis_kway_64_` etc. | Recompila MUMPS con `ORDERINGSC`/`IORDERINGSC`; el paso 07 lo verifica. |
@@ -256,7 +247,15 @@ reinstalan sus propios artefactos en `fake_root64`.
 
 ```bash
 cd ~/Calculo_Fisico_Extremo
-JOBS=4 ./64bit/build_all.sh
+./64bit/01_openblas_ilp64.sh
+./64bit/02_boost.sh
+./64bit/03_numpy_ilp64.sh
+./64bit/04_hdf5.sh
+./64bit/05_metis_64.sh
+./64bit/06_scotch_64.sh
+./64bit/07_mumps_64.sh
+./64bit/08_med.sh
+./64bit/09_codeaster_64.sh
 ./64bit/verify_64bit.sh
 ~/fake_root64/data/data/com.diamon.aster/files/usr/bin/run_aster64 --version
 ```

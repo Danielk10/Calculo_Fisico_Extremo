@@ -110,8 +110,8 @@ ensure_prefix() {
     "$DEPS64" "$SRC64" "$PKG64" "$LOGDIR"
 }
 
-# Devuelve 1 si no hay espacio suficiente. No aborta por si se llama desde un
-# script individual; build_all.sh lo convierte en error.
+# Devuelve 1 si no hay espacio suficiente. Los scripts lo llaman con || true
+# para avisar sin abortar; el espacio se comprueba antes de cada paso.
 check_disk_space() {
   local min_gb="${1:-2}" avail_kb avail_gb
   avail_kb="$(df -Pk "$HOME" | awk 'NR == 2 {print $4}')"
