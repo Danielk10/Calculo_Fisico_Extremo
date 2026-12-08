@@ -88,11 +88,11 @@ check_hdf5_1_14() {
   echo "OK: HDF5 ${major}.${minor}.${release} compatible con MED 6.0.1."
 }
 
-# Boost 1.90.0: solo Boost.Python, instalado en ~/aster-deps/boost.
+# Boost 1.92.0: solo Boost.Python, instalado en ~/aster-deps/boost.
 cd "$HOME" || die "No se pudo entrar en $HOME."
 unset PYTHONPATH
 
-BOOST_VERSION="${BOOST_VERSION:-1.90.0}"
+BOOST_VERSION="${BOOST_VERSION:-1.92.0}"
 BOOST_BUILD_DIR="$HOME/boost_${BOOST_VERSION//./_}"
 BOOST_INSTALL_DIR="${BOOST_INSTALL_DIR:-$HOME/aster-deps/boost}"
 BOOST_INCLUDE_DIR="$BOOST_INSTALL_DIR/include"
@@ -116,7 +116,10 @@ echo "=== Verificando herramientas base ==="
 need_cmd wget tar make clang clang++ readelf python3.11
 need_file "$TMX_PREFIX/lib/libpython3.11.so"
 
-if [ -f "$BOOST_LIB_DIR/libboost_python311.so" ] && [ -d "$BOOST_INCLUDE_DIR/boost" ]; then
+if [ -f "$BOOST_LIB_DIR/libboost_python311.so" ] \
+   && [ -f "$BOOST_LIB_DIR/libboost_graph.so" ] \
+   && [ -f "$BOOST_LIB_DIR/libboost_container.so" ] \
+   && [ -d "$BOOST_INCLUDE_DIR/boost" ]; then
   echo "=== Boost ya está instalado en $BOOST_INSTALL_DIR; se omite la compilación ==="
 else
   echo "=== Descargando Boost $BOOST_VERSION ==="
@@ -134,7 +137,7 @@ else
   # El motor b2 se compila con clang: g++ 16 + LLD falla al enlazar en Termux.
   ./bootstrap.sh --with-toolset=clang --with-python="$PY311_BIN"
 
-  ./b2 --with-python \
+  ./b2 --with-python --with-graph --with-container \
     python=3.11 \
     target-os=android \
     toolset=clang \
@@ -151,7 +154,9 @@ else
 fi
 
 echo "=== Verificando instalación de Boost ==="
-need_file "$BOOST_LIB_DIR/libboost_python311.so"
+for lib in libboost_python311.so libboost_graph.so libboost_container.so; do
+  need_file "$BOOST_LIB_DIR/$lib"
+done
 need_file "$BOOST_INCLUDE_DIR/boost/python.hpp"
 readelf -d "$BOOST_LIB_DIR/libboost_python311.so" | grep -i soname || true
 echo "OK: Boost $BOOST_VERSION instalado en $BOOST_INSTALL_DIR."

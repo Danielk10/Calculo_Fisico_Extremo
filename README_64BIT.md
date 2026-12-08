@@ -48,7 +48,7 @@ completa tarda varias horas en un dispositivo móvil.
 | Paso | Script | Versión / commit | Resultado |
 |------|--------|------------------|------------|
 | 01 | `01_openblas_ilp64.sh` | OpenBLAS 0.3.34 `e0166008` | `libopenblas64.so`, `openblas64.pc`, alias `libopenblas.so`/`openblas.pc` |
-| 02 | `02_boost.sh` | Boost 1.90.0 | `libboost_python311.so`, `libboost_graph.so`, `libboost_container.so` |
+| 02 | `02_boost.sh` | Boost 1.92.0 | `libboost_python311.so`, `libboost_graph.so`, `libboost_container.so` |
 | 03 | `03_numpy_ilp64.sh` | NumPy 1.26.4 | NumPy ILP64 en `usr/lib/python3.11/site-packages` |
 | 04 | `04_hdf5.sh` | HDF5 1.14.6 `7bf34044` | `libhdf5*.so` con Fortran |
 | 05 | `05_metis_64.sh` | METIS `code_aster` `699afe38` | `libmetis.so` con `IDXTYPEWIDTH=64` |
@@ -77,6 +77,13 @@ cd ~/Calculo_Fisico_Extremo
 ./64bit/07_mumps_64.sh
 ./64bit/08_med.sh
 ./64bit/09_codeaster_64.sh
+```
+
+Cuando el prefijo esté completo, comprueba el entorno con el preflight ILP64
+(detalles en `VALIDACION.md`); falla mientras falten artefactos:
+
+```bash
+./smoke/preflight_deps.sh --ilp64
 ```
 
 No hay orquestador ni `common.sh`. Si un paso falla, se corrige y se vuelve a
@@ -156,6 +163,12 @@ Para omitir el smoke (más rápido):
 
 ```bash
 SMOKE_SKIP=1 ./64bit/verify_64bit.sh
+```
+
+Comparación 1 vs N núcleos con el lanzador ILP64:
+
+```bash
+./smoke/run_parallel_compare.sh --ilp64 --jobs 4
 ```
 
 ---

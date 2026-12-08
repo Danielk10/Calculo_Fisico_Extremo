@@ -46,8 +46,8 @@ need_cmd git make clang pkg-config readelf
 
 rm -rf "$HOME/tcl"
 
-log "Clonando Tcl 8.6"
-git clone https://github.com/tcltk/tcl.git -b core-8-6-branch --depth 1
+log "Clonando Tcl 8.6.18"
+git clone --branch core-8-6-18 --depth 1 https://github.com/tcltk/tcl.git
 cd "$HOME/tcl/unix" || exit 1
 
 make clean 2>/dev/null || true

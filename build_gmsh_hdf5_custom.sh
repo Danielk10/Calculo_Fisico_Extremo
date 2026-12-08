@@ -2,9 +2,10 @@
 set -euo pipefail
 
 # ---------- Configuracion autocontenida ----------
-# Herramienta opcional de la cadena LP64. Compila Gmsh con OCCT, HDF5 y MED.
-# No forma parte de los 9 pasos secuenciales y nunca debe escribir en
-# fake_root64.
+# Herramienta opcional de la cadena LP64. Compila Gmsh con OCCT, HDF5, MED,
+# CGNS (si esta disponible), OpenMP (si libomp esta disponible), BLAS/LAPACK,
+# Voro++ y Private API. No forma parte de los 9 pasos secuenciales y nunca debe
+# escribir en fake_root64.
 export APP_PREFIX="${APP_PREFIX:-/data/data/com.diamon.aster/files/usr}"
 export DESTDIR="${DESTDIR:-${DEST_DIR:-$HOME/fake_root}}"
 export FAKE_USR="${FAKE_USR:-$DESTDIR$APP_PREFIX}"
@@ -36,6 +37,52 @@ need_file() {
   [ -e "$1" ] || die "Falta el archivo: $1"
 }
 
+check_elf_16k() {
+  local file="$1"
+  local align count=0
+
+  need_file "$file"
+  command -v readelf >/dev/null 2>&1 || die "Falta readelf (binutils)."
+
+  while read -r align; do
+    [ -n "$align" ] || continue
+    count=$((count + 1))
+    if (( align < 16384 )); then
+      die "$file tiene un segmento LOAD con alineacion $((align)) < 16384."
+    fi
+  done < <(readelf -lW "$file" | awk '$1 == "LOAD" {print $NF}')
+
+  [ "$count" -gt 0 ] || die "No se encontraron segmentos LOAD en $file."
+  echo "OK: $file alineado a 16 KB ($count segmentos LOAD)."
+}
+
+save_build_env() {
+  local name="${1:-$(basename "$0" .sh)}"
+  local outdir="${BUILD_ENV_DIR:-$HOME/aster_build_env}"
+  local out="$outdir/${name}.env"
+
+  mkdir -p "$outdir"
+  {
+    echo "# Entorno de build: $name"
+    echo "# Fecha UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "export GMSH_REF=\"$GMSH_REF\""
+    echo "export GMSH_COMMIT=\"$GMSH_COMMIT\""
+    echo "export GMSH_CGNS=\"$GMSH_CGNS\""
+    echo "export GMSH_OPENMP=\"$GMSH_OPENMP\""
+    local v
+    for v in APP_PREFIX DESTDIR FAKE_USR TMX_PREFIX JOBS CC CXX FC \
+             CFLAGS CXXFLAGS FFLAGS CPPFLAGS LDFLAGS PKG_CONFIG_PATH \
+             LD_LIBRARY_PATH PATH; do
+      if [ -n "${!v:-}" ]; then
+        printf 'export %s=%q\n' "$v" "${!v}"
+      fi
+    done
+  } > "$out"
+  echo "Entorno de build guardado en $out"
+}
+
+trap 'save_build_env' EXIT
+
 case "$DESTDIR" in
   *fake_root64*)
     die "DESTDIR=$DESTDIR es la cadena ILP64. Este script es para fake_root (LP64)."
@@ -44,53 +91,67 @@ esac
 
 cd "$HOME" || exit 1
 
-# No se ejecuta "pkg update": puede degradar GCC 16.
-need_cmd git cmake clang gfortran pkg-config readelf
-
-export CC="${CC:-clang}"
-export CXX="${CXX:-clang++}"
-export FC="${FC:-gfortran}"
-
-export COMMON_CFLAGS="-fPIC -fPIE -Oz -ffile-prefix-map=$DESTDIR= -I$FAKE_USR/include -I$TMX_PREFIX/include"
-export COMMON_CXXFLAGS="-fPIC -fPIE -Oz -ffile-prefix-map=$DESTDIR= -I$FAKE_USR/include -I$TMX_PREFIX/include"
-export COMMON_FFLAGS="-fPIC -fPIE -Oz -fallow-argument-mismatch -Wno-error"
-
-export BASE_LDFLAGS="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -L$FAKE_USR/lib -L$TMX_PREFIX/lib"
-export EXE_LDFLAGS="-pie $BASE_LDFLAGS"
-export SHARED_LDFLAGS="$BASE_LDFLAGS"
-
-export PKG_CONFIG_PATH="$FAKE_USR/lib/pkgconfig:$TMX_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
-export LD_LIBRARY_PATH="$FAKE_USR/lib:$TMX_PREFIX/lib:${LD_LIBRARY_PATH:-}"
-
-log "Verificando OpenCASCADE"
-find "$FAKE_USR/lib" -maxdepth 1 \( -name 'libTKBRep.so' -o -name 'libTKTopAlgo.so' -o -name 'libTKernel.so' \) | sort
-need_file "$FAKE_USR/lib/libTKernel.so"
-
-log "Verificando HDF5 propio en fake_root"
+# No se ejecuta "pkg update" ni se instala nada automaticamente.
+need_cmd git cmake clang gfortran pkg-config readelf nm
+need_file "$FAKE_USR/lib/libopenblas.so"
+need_file "$FAKE_USR/include/cblas.h"
 need_file "$FAKE_USR/lib/libhdf5.so"
 need_file "$FAKE_USR/lib/libhdf5_hl.so"
 need_file "$FAKE_USR/include/hdf5.h"
-
-log "Verificando MEDfile propio en fake_root"
 need_file "$FAKE_USR/lib/libmedC.so"
 need_file "$FAKE_USR/include/med.h"
+need_file "$FAKE_USR/lib/libTKernel.so"
+need_file "$FAKE_USR/lib/libTKBRep.so"
+need_file "$FAKE_USR/lib/libTKTopAlgo.so"
 
-GMSH_REF="${GMSH_REF:-}"
+export CC="${CC:-$TMX_PREFIX/bin/clang}"
+export CXX="${CXX:-$TMX_PREFIX/bin/clang++}"
+export FC="${FC:-$TMX_PREFIX/bin/gfortran}"
 
-if [ -n "$GMSH_REF" ]; then
-  log "Clonando Gmsh ($GMSH_REF)"
-  rm -rf "$HOME/gmsh"
-  git clone --branch "$GMSH_REF" --depth 1 https://gitlab.onelab.info/gmsh/gmsh.git "$HOME/gmsh"
+export COMMON_CFLAGS="-fPIC -fPIE -O2 -ffile-prefix-map=$DESTDIR= -I$FAKE_USR/include -I$TMX_PREFIX/include"
+export COMMON_CXXFLAGS="-fPIC -fPIE -O2 -ffile-prefix-map=$DESTDIR= -I$FAKE_USR/include -I$TMX_PREFIX/include"
+export COMMON_FFLAGS="-fPIC -fPIE -O2 -fallow-argument-mismatch -Wno-error"
+export BASE_LDFLAGS="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -L$FAKE_USR/lib -L$TMX_PREFIX/lib"
+export EXE_LDFLAGS="-pie $BASE_LDFLAGS"
+export SHARED_LDFLAGS="$BASE_LDFLAGS"
+export PKG_CONFIG_PATH="$FAKE_USR/lib/pkgconfig:$TMX_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+export LD_LIBRARY_PATH="$FAKE_USR/lib:$TMX_PREFIX/lib:${LD_LIBRARY_PATH:-}"
+
+# Gmsh 4.15.2 es la ultima version estable verificada en el repositorio oficial.
+GMSH_REF="${GMSH_REF:-gmsh_4_15_2}"
+GMSH_COMMIT="${GMSH_COMMIT:-657c8e915f60405e6cad0c8ec7faf812bfff1a60}"
+
+# CGNS es opcional: si no esta instalado, Gmsh se compila sin CGNS.
+if [ -f "$FAKE_USR/lib/libcgns.so" ] && [ -f "$FAKE_USR/include/cgns.h" ]; then
+  GMSH_CGNS="ON"
+  log "CGNS detectado en $FAKE_USR; se habilita en Gmsh"
 else
-  log "Clonando Gmsh (rama por defecto)"
-  rm -rf "$HOME/gmsh"
-  git clone --depth 1 https://gitlab.onelab.info/gmsh/gmsh.git "$HOME/gmsh"
+  GMSH_CGNS="OFF"
+  warn "CGNS no esta instalado en $FAKE_USR; Gmsh se compilara sin CGNS."
+  warn "Para habilitarlo, instala CGNS en $FAKE_USR y vuelve a ejecutar este script."
 fi
-cd "$HOME/gmsh" || exit 1
+
+# OpenMP para C/C++ requiere libomp; en Termux puede no estar instalado.
+if [ -f "$TMX_PREFIX/lib/libomp.so" ] || [ -f "$FAKE_USR/lib/libomp.so" ]; then
+  GMSH_OPENMP="ON"
+  log "libomp detectado; se habilita OpenMP en Gmsh"
+else
+  GMSH_OPENMP="OFF"
+  warn "libomp no esta disponible; Gmsh se compilara sin OpenMP en C/C++."
+fi
+
+log "Descargando Gmsh $GMSH_REF"
+rm -rf "$HOME/gmsh"
+git clone --branch "$GMSH_REF" --depth 1 https://gitlab.onelab.info/gmsh/gmsh.git "$HOME/gmsh"
+cd "$HOME/gmsh" || die "No se pudo entrar en $HOME/gmsh"
+
+ACTUAL_COMMIT="$(git rev-parse HEAD)"
+[ "$ACTUAL_COMMIT" = "$GMSH_COMMIT" ] \
+  || die "Commit inesperado de Gmsh: $ACTUAL_COMMIT (esperado $GMSH_COMMIT)."
 
 log "Configurando Gmsh con CMake para Termux/Android"
 mkdir -p build
-cd build || exit 1
+cd build || die "No se pudo entrar en $HOME/gmsh/build"
 rm -rf ./*
 
 cmake .. \
@@ -103,8 +164,11 @@ cmake .. \
   -DCMAKE_CXX_FLAGS="$COMMON_CXXFLAGS" \
   -DCMAKE_Fortran_FLAGS="$COMMON_FFLAGS" \
   -DCMAKE_SHARED_LINKER_FLAGS="$SHARED_LDFLAGS" \
+  -DCMAKE_MODULE_LINKER_FLAGS="$SHARED_LDFLAGS" \
   -DCMAKE_EXE_LINKER_FLAGS="$EXE_LDFLAGS" \
   -DCMAKE_PREFIX_PATH="$FAKE_USR;$TMX_PREFIX" \
+  -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+  -DCASROOT="$FAKE_USR" \
   -DHDF5_ROOT="$FAKE_USR" \
   -DHDF5_NO_FIND_PACKAGE_CONFIG_FILE=ON \
   -DHDF5_INCLUDE_DIR="$FAKE_USR/include" \
@@ -120,47 +184,38 @@ cmake .. \
   -DENABLE_BUILD_DYNAMIC=ON \
   -DENABLE_BUILD_SHARED=ON \
   -DENABLE_NETGEN=ON \
-  -DENABLE_TETGEN=ON \
   -DENABLE_MED=ON \
-  -DENABLE_OCC=ON
+  -DENABLE_OCC=ON \
+  -DENABLE_CGNS="$GMSH_CGNS" \
+  -DENABLE_OPENMP="$GMSH_OPENMP" \
+  -DENABLE_VOROPP=ON \
+  -DENABLE_PRIVATE_API=ON \
+  -DENABLE_BLAS_LAPACK=ON \
+  -DBLAS_LIBRARIES="$FAKE_USR/lib/libopenblas.so" \
+  -DLAPACK_LIBRARIES="$FAKE_USR/lib/libopenblas.so"
 
-log "Compilando Gmsh"
+log "Compilando Gmsh con $JOBS nucleos"
 cmake --build . --parallel "$JOBS"
 
-log "Instalando en fake_root"
+log "Instalando Gmsh en fake_root"
 DESTDIR="$DESTDIR" cmake --install .
 
-log "Compilacion de Gmsh finalizada"
+log "Verificando instalacion de Gmsh"
+need_file "$FAKE_USR/lib/libgmsh.so"
+need_file "$FAKE_USR/include/gmsh.h"
+[ -x "$FAKE_USR/bin/gmsh" ] || die "No se genero el ejecutable $FAKE_USR/bin/gmsh."
 
-if [ -f "$FAKE_USR/lib/libgmsh.so" ]; then
-  ls -lh "$FAKE_USR/lib/libgmsh.so"
-else
-  die "No se encontro libgmsh.so."
-fi
-
-if [ -f "$FAKE_USR/bin/gmsh" ]; then
-  ls -lh "$FAKE_USR/bin/gmsh"
-else
-  warn "No se genero el ejecutable gmsh; en build headless puede interesar solo libgmsh.so."
-fi
-
-log "Alineacion 16KB"
-readelf -l "$FAKE_USR/lib/libgmsh.so" | grep LOAD || true
+ls -lh "$FAKE_USR/lib/libgmsh.so" "$FAKE_USR/bin/gmsh"
+check_elf_16k "$FAKE_USR/lib/libgmsh.so"
+check_elf_16k "$FAKE_USR/bin/gmsh"
 
 log "Dependencias directas de libgmsh.so"
 readelf -d "$FAKE_USR/lib/libgmsh.so" | grep NEEDED || true
 
-log "Verificando OpenCASCADE en Gmsh"
-readelf -d "$FAKE_USR/lib/libgmsh.so" | grep TK || warn "No se detectaron dependencias TK directas; puede haber enlace indirecto."
+log "Modulos enlazados en libgmsh.so"
+readelf -d "$FAKE_USR/lib/libgmsh.so" | grep -Ei 'hdf5|medc|TK|gomp|omp|cgns|openblas' || true
 
-log "Verificando HDF5 en Gmsh"
-readelf -d "$FAKE_USR/lib/libgmsh.so" | grep -i hdf5 || warn "No se detecto libhdf5.so como dependencia directa."
+log "Version de Gmsh"
+"$FAKE_USR/bin/gmsh" --version || warn "No se pudo ejecutar gmsh --version."
 
-log "Verificando MED en Gmsh"
-readelf -d "$FAKE_USR/lib/libgmsh.so" | grep -i medc || warn "No se detecto libmedC.so como dependencia directa."
-
-log "Simbolos OCC dentro de libgmsh.so"
-nm -D "$FAKE_USR/lib/libgmsh.so" 2>/dev/null | grep -E "TopoDS_|BRep_|Geom_|STEPControl_" | head || true
-
-log "Simbolos MED dentro de libgmsh.so"
-nm -D "$FAKE_USR/lib/libgmsh.so" 2>/dev/null | grep -iE "MED|H5" | head || true
+log "Gmsh $GMSH_REF instalado y verificado en $FAKE_USR"

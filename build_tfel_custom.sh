@@ -85,17 +85,16 @@ export CMAKE_PREFIX_PATH="$FAKE_USR;$TMX_PREFIX"
 
 SRC="$HOME/tfel"
 BUILD="$HOME/tfel-build"
-TFEL_REF="${TFEL_REF:-}"
+TFEL_REF="${TFEL_REF:-TFEL-5.1.0}"
+TFEL_COMMIT="${TFEL_COMMIT:-653f297bd179acb1385ef34a2d7950e7c19b54fd}"
 
 rm -rf "$SRC" "$BUILD"
 
-if [ -n "$TFEL_REF" ]; then
-  log "Clonando TFEL/MFront ($TFEL_REF)"
-  git clone --depth 1 --branch "$TFEL_REF" https://github.com/thelfer/tfel.git "$SRC"
-else
-  log "Clonando TFEL/MFront (rama por defecto)"
-  git clone --depth 1 https://github.com/thelfer/tfel.git "$SRC"
-fi
+log "Clonando TFEL/MFront ($TFEL_REF)"
+git clone --depth 1 --branch "$TFEL_REF" https://github.com/thelfer/tfel.git "$SRC"
+TFEL_ACTUAL="$(git -C "$SRC" rev-parse HEAD)"
+[ "$TFEL_ACTUAL" = "$TFEL_COMMIT" ] \
+  || die "Commit inesperado de TFEL: $TFEL_ACTUAL (esperado $TFEL_COMMIT)."
 
 mkdir -p "$BUILD"
 cd "$BUILD" || exit 1
@@ -113,8 +112,9 @@ cmake "$SRC" \
   -Wno-dev \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX="$APP_PREFIX" \
-  -DCMAKE_INSTALL_RPATH="$APP_PREFIX/lib" \
-  -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
+  -DCMAKE_SKIP_RPATH=ON \
+  -DCMAKE_SKIP_BUILD_RPATH=ON \
+  -DCMAKE_BUILD_WITH_INSTALL_RPATH=OFF \
   -DPython_EXECUTABLE="$PY311_BIN" \
   -DCMAKE_C_COMPILER="$CC" \
   -DCMAKE_CXX_COMPILER="$CXX" \

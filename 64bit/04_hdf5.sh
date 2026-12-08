@@ -18,7 +18,7 @@ export PKG64="${PKG64:-$DEPS64/pkgconfig}"
 export LOGDIR="${LOGDIR:-$DEPS64/logs}"
 export BOOST64_DIR="${BOOST64_DIR:-$DEPS64/boost}"
 export NUMPY64_TARGET="${NUMPY64_TARGET:-$FAKE_USR/lib/python3.11/site-packages}"
-export JOBS="${JOBS:-4}"
+export JOBS="${JOBS:-$(nproc)}"
 export KEEP_SRC="${KEEP_SRC:-0}"
 export PY311_BIN="${PY311_BIN:-$TMX_PREFIX/bin/python3.11}"
 export PY311_PREFIX="${PY311_PREFIX:-$(dirname "$(dirname "$PY311_BIN")")}"
@@ -246,6 +246,9 @@ cmake "$SRC" \
   -G "Unix Makefiles" \
   -DCMAKE_INSTALL_PREFIX="$APP_PREFIX" \
   -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_SKIP_RPATH=ON \
+  -DCMAKE_SKIP_BUILD_RPATH=ON \
+  -DCMAKE_BUILD_WITH_INSTALL_RPATH=OFF \
   -DCMAKE_C_COMPILER="$CC" \
   -DCMAKE_CXX_COMPILER="$CXX" \
   -DCMAKE_Fortran_COMPILER="$FC" \

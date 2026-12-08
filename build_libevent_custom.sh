@@ -60,7 +60,7 @@ export LDFLAGS="-pie -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -L
 export PKG_CONFIG_PATH="$FAKE_USR/lib/pkgconfig:$TMX_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 export LD_LIBRARY_PATH="$FAKE_USR/lib:$TMX_PREFIX/lib:${LD_LIBRARY_PATH:-}"
 
-VER="${LIBEVENT_VERSION:-2.1.12-stable}"
+VER="${LIBEVENT_VERSION:-2.1.13-stable}"
 TAR="$HOME/libevent-${VER}.tar.gz"
 SRC="$HOME/libevent-${VER}"
 BUILD="$HOME/libevent-build-${VER}"

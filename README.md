@@ -24,7 +24,7 @@ PT-SCOTCH y ScaLAPACK; se detallan en `README_HERRAMIENTAS.md`.
 | Componente | Versión / revisión |
 |---|---|
 | OpenBLAS | 0.3.34 (`e0166008...`) |
-| Boost | 1.90.0 |
+| Boost | 1.92.0 |
 | NumPy | 1.26.4 |
 | HDF5 | 1.14.6 (`7bf34044...`) |
 | METIS | rama `code_aster`, `699afe383cc8` |
@@ -60,13 +60,24 @@ Cada paso:
 - no compila MPI, OpenMPI, PMIx, PRRTE, PT-SCOTCH, ParMETIS ni ScaLAPACK;
 - borra únicamente su propio árbol fuente al empezar.
 
-Code_Aster se compila con `-fdefault-integer-8` y `JOBS=4` (configurable con
-`JOBS`).
+Code_Aster se compila con `-fdefault-integer-8` y `JOBS=$(nproc)` por defecto
+(configurable con `JOBS`).
 
 ## Verificación
 
+Con el prefijo ya compilado, comprueba las dependencias antes de ejecutar y
+después de recompilar cualquier biblioteca:
+
+```bash
+./smoke/preflight_deps.sh
+```
+
+Después de compilar, ejecuta la verificación completa y la comparación 1 vs N
+núcleos (detalles en `VALIDACION.md`):
+
 ```bash
 bash smoke/verify_install.sh
+./smoke/run_parallel_compare.sh --jobs 4
 ```
 
 Comprueba binarios, shebang de Termux, símbolos de MUMPS, dependencias

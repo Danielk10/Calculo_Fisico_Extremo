@@ -106,7 +106,7 @@ export LDFLAGS="-pie -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -L
 export PKG_CONFIG_PATH="$FAKE_USR/lib/pkgconfig:$TMX_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 export LD_LIBRARY_PATH="$FAKE_USR/lib:$TMX_PREFIX/lib:${LD_LIBRARY_PATH:-}"
 
-VER="${PRRTE_VERSION:-3.0.13}"
+VER="${PRRTE_VERSION:-3.0.14}"
 TAR="$HOME/prrte-${VER}.tar.gz"
 SRC="$HOME/prrte-${VER}"
 BUILD="$HOME/prrte-build-${VER}"

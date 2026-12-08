@@ -59,8 +59,8 @@ need_file "$FAKE_USR/lib/libtcl8.6.so"
 
 rm -rf "$HOME/tk"
 
-log "Clonando Tk 8.6"
-git clone https://github.com/tcltk/tk.git -b core-8-6-branch --depth 1
+log "Clonando Tk 8.6.18"
+git clone --branch core-8-6-18 --depth 1 https://github.com/tcltk/tk.git
 cd "$HOME/tk/unix" || exit 1
 
 make clean 2>/dev/null || true

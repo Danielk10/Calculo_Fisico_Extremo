@@ -6,7 +6,7 @@ set -euo pipefail
 # Respeta el orden de la cadena secuencial:
 #   OpenBLAS -> Boost -> NumPy -> HDF5 -> METIS -> SCOTCH -> MUMPS -> MED -> Code_Aster
 # Si el build se interrumpe, se puede reanudar sin perder lo compilado con:
-#   RESUME=1 JOBS=4 ./build_mumps_custom_sequential.sh
+#   RESUME=1 JOBS=$(nproc) ./build_mumps_custom_sequential.sh
 export APP_PREFIX="${APP_PREFIX:-/data/data/com.diamon.aster/files/usr}"
 export DESTDIR="${DESTDIR:-${DEST_DIR:-$HOME/fake_root}}"
 export FAKE_USR="${FAKE_USR:-$DESTDIR$APP_PREFIX}"

@@ -108,7 +108,7 @@ PY311_PREFIX="$(dirname "$(dirname "$PY311_BIN")")"
 echo "Python seleccionado: $PY311_BIN"
 
 echo "=== Verificando herramientas base ==="
-need_cmd git make clang clang++ gfortran cmake ninja pkg-config patchelf readelf find python3.11
+need_cmd git make clang clang++ gfortran cmake ninja pkg-config readelf find python3.11
 need_file "$TMX_PREFIX/lib/libopenblas.so"
 need_file "$TMX_PREFIX/include/openblas/cblas.h"
 
@@ -147,13 +147,11 @@ echo "=== Compilando NumPy desde fuente con OpenBLAS ==="
 NUMPY_DIR="$PY311_PREFIX/lib/python3.11/site-packages/numpy"
 SOFILE="$(find "$NUMPY_DIR" -name '_multiarray_umath*.so' | head -n1)"
 
-if [ -n "$SOFILE" ] && readelf -d "$SOFILE" | grep -i "libpython3.11.so" >/dev/null; then
-  echo "OK: libpython3.11.so quedó enlazado nativamente."
-else
-  echo "ADVERTENCIA: enlace NEEDED no detectado; aplicando patchelf de respaldo..."
-  [ -n "$SOFILE" ] || die "No se encontró _multiarray_umath*.so."
-  patchelf --add-needed libpython3.11.so "$SOFILE" || true
+[ -n "$SOFILE" ] || die "No se encontró _multiarray_umath*.so."
+if ! readelf -d "$SOFILE" | grep -i "libpython3.11.so" >/dev/null; then
+  die "NumPy no quedó enlazado a libpython3.11.so. Revisa LDFLAGS antes de continuar; no se usa patchelf."
 fi
+echo "OK: libpython3.11.so quedó enlazado nativamente."
 
 cd "$HOME"
 

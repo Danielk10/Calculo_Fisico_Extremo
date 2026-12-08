@@ -65,7 +65,7 @@ export LDFLAGS="-pie -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -L
 export PKG_CONFIG_PATH="$FAKE_USR/lib/pkgconfig:$TMX_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 export LD_LIBRARY_PATH="$FAKE_USR/lib:$TMX_PREFIX/lib:${LD_LIBRARY_PATH:-}"
 
-VER="${HWLOC_VERSION:-2.11.2}"
+VER="${HWLOC_VERSION:-2.16.0}"
 TAR="$HOME/hwloc-${VER}.tar.gz"
 SRC="$HOME/hwloc-${VER}"
 BUILD="$HOME/hwloc-build-${VER}"
@@ -73,8 +73,9 @@ BUILD="$HOME/hwloc-build-${VER}"
 rm -rf "$SRC" "$BUILD"
 rm -f "$TAR"
 
-log "Descargando hwloc $VER"
-wget -O "$TAR" "https://download.open-mpi.org/release/hwloc/v2.11/hwloc-${VER}.tar.gz"
+HWLOC_SERIES="$(printf '%s\n' "$VER" | cut -d. -f1-2)"
+log "Descargando hwloc $VER (serie $HWLOC_SERIES)"
+wget -O "$TAR" "https://download.open-mpi.org/release/hwloc/v${HWLOC_SERIES}/hwloc-${VER}.tar.gz"
 tar -xzf "$TAR" -C "$HOME"
 rm -f "$TAR"
 

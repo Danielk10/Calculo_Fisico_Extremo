@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# 02 - Boost 1.90.0 (Boost.Python) para Python 3.11.
+# 02 - Boost 1.92.0 (Boost.Python) para Python 3.11.
 #
 # Se instala en ~/aster-deps64/boost, separado de ~/aster-deps/boost.
 # No depende de OpenBLAS ni de NumPy; se compila antes de NumPy para que
@@ -19,7 +19,7 @@ export PKG64="${PKG64:-$DEPS64/pkgconfig}"
 export LOGDIR="${LOGDIR:-$DEPS64/logs}"
 export BOOST64_DIR="${BOOST64_DIR:-$DEPS64/boost}"
 export NUMPY64_TARGET="${NUMPY64_TARGET:-$FAKE_USR/lib/python3.11/site-packages}"
-export JOBS="${JOBS:-4}"
+export JOBS="${JOBS:-$(nproc)}"
 export KEEP_SRC="${KEEP_SRC:-0}"
 export PY311_BIN="${PY311_BIN:-$TMX_PREFIX/bin/python3.11}"
 export PY311_PREFIX="${PY311_PREFIX:-$(dirname "$(dirname "$PY311_BIN")")}"
@@ -209,7 +209,7 @@ guard_lp64_prefix
 ensure_prefix
 check_disk_space 2 || true
 
-BOOST_VERSION="${BOOST_VERSION:-1.90.0}"
+BOOST_VERSION="${BOOST_VERSION:-1.92.0}"
 BOOST_BUILD_DIR="$SRC64/boost_${BOOST_VERSION//./_}"
 BOOST_TAR="$SRC64/boost_${BOOST_VERSION//./_}.tar.gz"
 BOOST_INSTALL_DIR="$BOOST64_DIR"
@@ -242,7 +242,7 @@ else
   ./bootstrap.sh --with-toolset=clang --with-python="$PY311_BIN"
 
   log "Compilando Boost.Python con clang"
-  ./b2 --with-python \
+  ./b2 --with-python --with-graph --with-container \
     python=3.11 \
     target-os=android \
     toolset=clang \

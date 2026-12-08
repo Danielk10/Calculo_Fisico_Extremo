@@ -16,7 +16,7 @@ la cadena MPI están documentados en `README_HERRAMIENTAS.md`.
 | Componente | Version / revision |
 |---|---|
 | OpenBLAS | 0.3.34 (`v0.3.34`, commit `e0166008...`) |
-| Boost | 1.90.0 |
+| Boost | 1.92.0 |
 | NumPy | 1.26.4 |
 | HDF5 | **1.14.6** (`hdf5_1.14.6`, commit `7bf34044...`) |
 | METIS | rama `code_aster`, commit `699afe383cc8` |
@@ -175,6 +175,15 @@ chmod +x *.sh
 ./build_codeaster_openmp.sh
 ```
 
+Cuando el prefijo esté completo, comprueba el entorno con
+`./smoke/preflight_deps.sh` (los detalles de validación están en
+`VALIDACION.md`). El preflight falla mientras falten artefactos, así que no se
+ejecuta al principio de una cadena desde cero:
+
+```bash
+./smoke/preflight_deps.sh
+```
+
 El orden no es arbitrario:
 
 1. **OpenBLAS** deja `libopenblas.so` en `fake_root`.
@@ -212,6 +221,12 @@ El script:
 Esta build se verificó con `smoke/verify_install.sh` y con
 `smoke/smoke_4cpus.export` (`OMP_NUM_THREADS=4`, `OPENBLAS_NUM_THREADS=1`);
 ambos terminaron con `DIAGNOSTIC JOB : OK`.
+
+La comparación automática 1 vs N núcleos está en `smoke/run_parallel_compare.sh`:
+
+```bash
+./smoke/run_parallel_compare.sh --jobs 4
+```
 
 El script **no crea respaldos**: instala sobre `fake_root`. Si quieres
 conservar una build anterior, copia `fake_root` antes de ejecutarlo.

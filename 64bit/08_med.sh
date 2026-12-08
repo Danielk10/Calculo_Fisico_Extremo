@@ -17,7 +17,7 @@ export PKG64="${PKG64:-$DEPS64/pkgconfig}"
 export LOGDIR="${LOGDIR:-$DEPS64/logs}"
 export BOOST64_DIR="${BOOST64_DIR:-$DEPS64/boost}"
 export NUMPY64_TARGET="${NUMPY64_TARGET:-$FAKE_USR/lib/python3.11/site-packages}"
-export JOBS="${JOBS:-4}"
+export JOBS="${JOBS:-$(nproc)}"
 export KEEP_SRC="${KEEP_SRC:-0}"
 export PY311_BIN="${PY311_BIN:-$TMX_PREFIX/bin/python3.11}"
 export PY311_PREFIX="${PY311_PREFIX:-$(dirname "$(dirname "$PY311_BIN")")}"
@@ -258,13 +258,11 @@ cmake "$SRC" \
   -DHDF5_LIBRARY="$FAKE_USR/lib/libhdf5.so" \
   -DHDF5_Fortran_LIBRARY="$FAKE_USR/lib/libhdf5_fortran.so" \
   -DHDF5_Fortran_INCLUDE_DIR="$FAKE_USR/include" \
-  -DHDF5_NO_FIND_PACKAGE_CONFIG_FILE=ON \
   -DMEDFILE_BUILD_TESTS=OFF \
   -DMEDFILE_BUILD_SHARED_LIBS=ON \
   -DMEDFILE_BUILD_STATIC_LIBS=OFF \
   -DMEDFILE_BUILD_PYTHON=OFF \
   -DMEDFILE_INSTALL_DOC=OFF \
-  -DMEDFILE_USE_MPI=OFF \
   -DBUILD_SHARED_LIBS=ON
 
 log "Compilando MED ${MED_VERSION}"

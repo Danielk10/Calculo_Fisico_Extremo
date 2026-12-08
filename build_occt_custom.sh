@@ -99,9 +99,9 @@ log "Verificando scripts runtime Tcl/Tk"
 need_file "$FAKE_USR/lib/tcl8.6/init.tcl"
 need_file "$FAKE_USR/lib/tk8.6/tk.tcl"
 
-log "Descargando OpenCASCADE 8.0.0.p1"
+log "Descargando OpenCASCADE 8.0.2"
 rm -rf "$HOME/occt" "$HOME"/OCCT-*
-wget -qO- "https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V8_0_0_p1.tar.gz" | tar -xzf -
+wget -qO- "https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V8_0_2.tar.gz" | tar -xzf -
 mv OCCT-* occt
 cd "$HOME/occt" || exit 1
 
@@ -158,7 +158,6 @@ cmake .. \
   -DCMAKE_PREFIX_PATH="$FAKE_USR;$TMX_PREFIX" \
   -DBUILD_LIBRARY_TYPE=Shared \
   -DBUILD_MODULE_Draw=ON \
-  -DBUILD_MODULE_Visualization=ON \
   -DUSE_FREETYPE=ON \
   -DUSE_FREEIMAGE=ON \
   -DUSE_GLX=OFF \
@@ -185,13 +184,8 @@ cmake .. \
   -DINSTALL_FREETYPE=ON \
   -DINSTALL_FREEIMAGE=ON
 
-OCCT_JOBS="$JOBS"
-if [ "$OCCT_JOBS" -gt 1 ]; then
-  OCCT_JOBS=$((OCCT_JOBS - 1))
-fi
-
 log "Compilando OpenCASCADE"
-cmake --build . --parallel "$OCCT_JOBS"
+cmake --build . --parallel "$JOBS"
 
 log "Instalando en fake_root"
 DESTDIR="$DESTDIR" cmake --install .

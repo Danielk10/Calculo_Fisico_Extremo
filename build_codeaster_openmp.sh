@@ -14,7 +14,7 @@ export APP_PREFIX="${APP_PREFIX:-/data/data/com.diamon.aster/files/usr}"
 export DESTDIR="${DESTDIR:-${DEST_DIR:-$HOME/fake_root}}"
 export FAKE_USR="${FAKE_USR:-$DESTDIR$APP_PREFIX}"
 export TMX_PREFIX="${TMX_PREFIX:-/data/data/com.termux/files/usr}"
-JOBS="${JOBS:-4}"
+JOBS="${JOBS:-$(nproc)}"
 
 log() {
   printf '\n=== %s ===\n' "$*"
@@ -92,6 +92,32 @@ check_hdf5_1_14() {
 
   echo "OK: HDF5 ${major}.${minor}.${release} compatible con MED 6.0.1."
 }
+
+save_build_env() {
+  local name="${1:-$(basename "$0" .sh)}"
+  local outdir="${BUILD_ENV_DIR:-$HOME/aster_build_env}"
+  local out="$outdir/${name}.env"
+
+  mkdir -p "$outdir" || return 0
+  {
+    echo "# Entorno de build: $name"
+    echo "# Fecha UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "# Code_Aster: ${VER:-15.5.0}"
+    local v
+    for v in APP_PREFIX DESTDIR FAKE_USR TMX_PREFIX JOBS CC CXX FC \
+             CFLAGS CXXFLAGS FFLAGS CPPFLAGS LDFLAGS PKG_CONFIG_PATH \
+             LD_LIBRARY_PATH PATH ASTER_INT_SIZE ASTER_MUMPS_INT_SIZE \
+             ASTER_BLAS_INT_SIZE ASTER_MED_INT_SIZE; do
+      if [ -n "${!v:-}" ]; then
+        printf 'export %s=%q\n' "$v" "${!v}"
+      fi
+    done
+  } > "$out" 2>/dev/null || return 0
+  echo "Entorno de build guardado en $out"
+  return 0
+}
+
+trap 'save_build_env' EXIT
 
 cd "$HOME" || exit 1
 
@@ -179,7 +205,7 @@ echo "Wrapper creado en: $LD_WRAPPER_DIR/ld"
 echo "=== Verificando herramientas base ==="
 # No se ejecuta "pkg update" ni se instala gcc-default-14:
 # eso podría cambiar GCC 16 por una versión anterior.
-need_cmd wget tar make clang gfortran cmake ninja patchelf pkg-config
+need_cmd wget tar make clang gfortran cmake ninja pkg-config
 # "binutils", "coreutils" y "findutils" son paquetes, no comandos:
 # se comprueban los comandos que realmente se usan.
 need_cmd grep sed gawk readelf ld find df nproc sha256sum
@@ -193,7 +219,7 @@ echo "=== Habilitando pip para Python 3.11 ==="
 
 echo "=== Instalando dependencias Python para Code_Aster ==="
 "$PY311_BIN" -m pip install --upgrade pip setuptools wheel packaging
-"$PY311_BIN" -m pip install meson meson-python ninja patchelf
+"$PY311_BIN" -m pip install meson meson-python ninja
 
 echo "=== Verificando Numpy $NUMPY_VERSION (ya compilado desde fuente, con OpenBLAS) ==="
 NUMPY_FILE="$("$PY311_BIN" -c "import numpy; print(numpy.__file__)" 2>/dev/null || echo "None")"
@@ -491,32 +517,83 @@ p_cata.write_text(txt)
 print("catalo/wscript: la copia de elem.1 respeta --destdir.")
 PY
 
-echo "=== Parcheando aster_core_module.c para Python 3.11 (PY_SSIZE_T_CLEAN) ==="
+echo "=== Parcheando aster_core_module.c y aster_module.c para Python 3.11 (PY_SSIZE_T_CLEAN) ==="
 "$PY311_BIN" - <<'PY'
 from pathlib import Path
 
-p_core = Path("bibc/supervis/aster_core_module.c")
-txt = p_core.read_text()
-repls = [
-    ('#include <signal.h>\n\n#include "Python.h"',
-     '#include <signal.h>\n\n/* Python >= 3.10 requires PY_SSIZE_T_CLEAN for \'#\' formats. */\n#define PY_SSIZE_T_CLEAN\n#include "Python.h"'),
-    ('args = Py_BuildValue("s#s#OOOi", typmess, ltype, idmess, lidmess, tup_valk,',
-     'args = Py_BuildValue("s#s#OOOi", typmess, (Py_ssize_t)ltype, idmess, (Py_ssize_t)lidmess, tup_valk,'),
-    ('res = PyObject_CallFunction(func, "s#s#", nomsd, lnom, typsd, ltyp);',
-     'res = PyObject_CallFunction(func, "s#s#", nomsd, (Py_ssize_t)lnom, typsd, (Py_ssize_t)ltyp);'),
-    ('args = Py_BuildValue("s#s#llld", refer, lref, legend, lleg,',
-     'args = Py_BuildValue("s#s#llld", refer, (Py_ssize_t)lref, legend, (Py_ssize_t)lleg,'),
-]
-missing = []
-for old, new in repls:
+
+def add_py_ssize_clean(path):
+    p = Path(path)
+    txt = p.read_text()
+    old = '#include "Python.h"'
+    new = (
+        '/* Python >= 3.10 requires PY_SSIZE_T_CLEAN for \'#\' formats. */\n'
+        '#define PY_SSIZE_T_CLEAN\n'
+        '#include "Python.h"'
+    )
     if old in txt:
         txt = txt.replace(old, new, 1)
-    elif new not in txt:
-        missing.append(old)
-if missing:
-    raise SystemExit("No se pudieron aplicar parches en aster_core_module.c: %r" % missing)
+    elif '#define PY_SSIZE_T_CLEAN\n#include "Python.h"' not in txt:
+        raise SystemExit("%s: no se pudo insertar PY_SSIZE_T_CLEAN" % path)
+    return p, txt
+
+
+def replace_all(txt, pairs, path):
+    missing = []
+    for old, new in pairs:
+        if old in txt:
+            txt = txt.replace(old, new)
+        elif new not in txt:
+            missing.append(old)
+    if missing:
+        raise SystemExit("%s: no se pudieron aplicar: %r" % (path, missing))
+    return txt
+
+
+p_core, txt = add_py_ssize_clean("bibc/supervis/aster_core_module.c")
+txt = replace_all(
+    txt,
+    [
+        ('"get_option", "s#", attr, l_attr)',
+         '"get_option", "s#", attr, (Py_ssize_t)l_attr)'),
+        ('"set_option", "s#l", attr, l_attr,',
+         '"set_option", "s#l", attr, (Py_ssize_t)l_attr,'),
+        ('args = Py_BuildValue("s#s#OOOi", typmess, ltype, idmess, lidmess, tup_valk,',
+         'args = Py_BuildValue("s#s#OOOi", typmess, (Py_ssize_t)ltype, idmess, (Py_ssize_t)lidmess, tup_valk,'),
+        ('res = PyObject_CallFunction(func, "s#s#", nomsd, lnom, typsd, ltyp);',
+         'res = PyObject_CallFunction(func, "s#s#", nomsd, (Py_ssize_t)lnom, typsd, (Py_ssize_t)ltyp);'),
+        ('args = Py_BuildValue("s#s#llld", refer, lref, legend, lleg,',
+         'args = Py_BuildValue("s#s#llld", refer, (Py_ssize_t)lref, legend, (Py_ssize_t)lleg,'),
+    ],
+    "aster_core_module.c",
+)
 p_core.write_text(txt)
-print("aster_core_module.c: formatos '#' adaptados a Python 3.11.")
+
+p_mod, txt = add_py_ssize_clean("bibc/supervis/aster_module.c")
+pairs = []
+for meth in (
+    "get_algo",
+    "get_info",
+    "get_vari",
+    "get_variexte",
+    "get_type",
+    "get_symbol",
+    "get_symmetry",
+    "get_deformldc",
+    "get_reguvisc",
+    "discard",
+):
+    pairs.append(
+        ('"%s", "s#", compor, lcompor)' % meth,
+         '"%s", "s#", compor, (Py_ssize_t)lcompor)' % meth)
+    )
+pairs.append(
+    ('"query", "s#s#s#",\n                             compor, lcompor, prop, lprop, valeur, lvaleur);',
+     '"query", "s#s#s#",\n                             compor, (Py_ssize_t)lcompor, prop, (Py_ssize_t)lprop, valeur, (Py_ssize_t)lvaleur);')
+)
+txt = replace_all(txt, pairs, "aster_module.c")
+p_mod.write_text(txt)
+print("aster_core_module.c y aster_module.c: formatos '#' adaptados a Python 3.11.")
 PY
 
 echo "=== Parcheando mempid.c (VmRSS/VmHWM en Android) ==="
@@ -653,7 +730,7 @@ mkdir -p "$ASTER_TMPDIR"
 export CONFIG_PARAMETERS_python="python3.11"
 export CONFIG_PARAMETERS_python_interactive="python3.11"
 
-echo "=== Configurando Code_Aster OpenMP (solo Fortran, libgomp; Boost 1.90.0 + Numpy 1.26.4) ==="
+echo "=== Configurando Code_Aster OpenMP (solo Fortran, libgomp; Boost 1.92.0 + Numpy 1.26.4) ==="
 ./waf configure \
 --prefix="$APP_PREFIX" \
 --install-tests \
@@ -852,6 +929,12 @@ print("OK: profile.sh relocalizable e incluye lib/.")
 PY
 fi
 
+echo "=== Copiando Boost.Python a fake_root para que profile.sh lo encuentre ==="
+for lib in libboost_python311.so libboost_graph.so libboost_container.so; do
+  need_file "$BOOST_LIB_DIR/$lib"
+  cp -f "$BOOST_LIB_DIR/$lib" "$FAKE_USR/lib/"
+done
+
 echo "=== Verificando bibliotecas principales de Code_Aster ==="
 ASTER_LIB="$(find "$FAKE_USR/lib" -maxdepth 2 -name 'libaster*.so' | head -n 1)"
 [ -n "$ASTER_LIB" ] || die "No se encontro libaster*.so despues de waf install."
@@ -859,7 +942,7 @@ for lib in "$ASTER_LIB" \
            "$FAKE_USR/lib/aster/libbibfor.so" \
            "$FAKE_USR/lib/aster/libbibcxx.so" \
            "$FAKE_USR/lib/aster/libbibc.so"; do
-  [ -f "$lib" ] && check_elf_16k "$lib"
+  check_elf_16k "$lib"
 done
 
 echo "=== Verificando OpenMP en la instalacion ==="

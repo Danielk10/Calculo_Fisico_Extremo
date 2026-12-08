@@ -77,7 +77,7 @@ export LDFLAGS="-pie -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -L
 export PKG_CONFIG_PATH="$FAKE_USR/lib/pkgconfig:$TMX_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 export LD_LIBRARY_PATH="$FAKE_USR/lib:$TMX_PREFIX/lib:${LD_LIBRARY_PATH:-}"
 
-VER="${OPENMPI_VERSION:-5.0.9}"
+VER="${OPENMPI_VERSION:-5.0.11}"
 TAR="$HOME/openmpi-${VER}.tar.gz"
 SRC="$HOME/openmpi-${VER}"
 BUILD="$HOME/openmpi-build-${VER}"

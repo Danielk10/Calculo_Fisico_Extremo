@@ -45,11 +45,11 @@ Orden recomendado:
 
 | Script | Resultado | Depende de |
 |---|---|---|
-| `build_tcl_custom.sh` | Tcl 8.6 en `fake_root` | `git`, `make`, `clang` |
-| `build_tk_custom.sh` | Tk 8.6 + `wish` | Tcl, cabeceras X11 |
-| `build_tfel_custom.sh` | TFEL/MFront con `libAsterInterface` | Python 3.11, `libandroid-execinfo` |
-| `build_occt_custom.sh` | OpenCASCADE 8.0.0.p1 + `DRAWEXE` | Tcl/Tk, FreeType, FreeImage |
-| `build_gmsh_hdf5_custom.sh` | Gmsh con OCCT, HDF5 y MED | OCCT, HDF5, MED |
+| `build_tcl_custom.sh` | Tcl 8.6.18 en `fake_root` | `git`, `make`, `clang` |
+| `build_tk_custom.sh` | Tk 8.6.18 + `wish` | Tcl, cabeceras X11 |
+| `build_tfel_custom.sh` | TFEL/MFront 5.1.0 con `libAsterInterface` | Python 3.11, `libandroid-execinfo` |
+| `build_occt_custom.sh` | OpenCASCADE 8.0.2 + `DRAWEXE` | Tcl/Tk, FreeType, FreeImage |
+| `build_gmsh_hdf5_custom.sh` | Gmsh 4.15.2 con OCCT, HDF5 y MED | OCCT, HDF5, MED |
 
 Notas:
 
@@ -61,13 +61,12 @@ Notas:
 - **OCCT** necesita Tcl/Tk, FreeType y FreeImage. `DRAWEXE` requiere un
   servidor X11 (por ejemplo Termux:X11); sin `DISPLAY` la instalación es
   válida pero la prueba interactiva se omite.
-- **Gmsh** clona la rama por defecto del repositorio si `GMSH_REF` está
-  vacío. Para una build reproducible, fija una etiqueta:
-  ```bash
-  GMSH_REF=gmsh_4_13_1 ./build_gmsh_hdf5_custom.sh
-  ```
-- Gmsh se compila sin FLTK, sin OpenGL y sin MPI; produce `libgmsh.so` y,
-  cuando el árbol lo permite, el ejecutable `gmsh`.
+- **Gmsh** se fija por etiqueta y commit (`gmsh_4_15_2`,
+  `657c8e91...`). No se usa la rama por defecto. El script verifica el commit
+  antes de compilar.
+- Gmsh es una herramienta externa: Code_Aster lo detecta en `PATH` pero no lo
+  enlaza, así que actualizarlo no obliga a recompilar Code_Aster. Se compila
+  sin FLTK, sin OpenGL y sin MPI; produce `libgmsh.so` y el ejecutable `gmsh`.
 
 ## Cadena MPI / paralela
 
@@ -94,14 +93,14 @@ Orden recomendado para la variante LP64:
 
 | Script | Resultado | Depende de |
 |---|---|---|
-| `build_hwloc_custom.sh` | hwloc 2.11.2 | libxml2/cairo opcionales |
-| `build_libevent_custom.sh` | libevent 2.1.12 | — |
+| `build_hwloc_custom.sh` | hwloc 2.16.0 | libxml2/cairo opcionales |
+| `build_libevent_custom.sh` | libevent 2.1.13-stable | — |
 | `build_pmix_custom.sh` | PMIx 5.0.11 | libevent, hwloc |
-| `build_prrte_custom.sh` | PRRTE 3.0.13 | PMIx, hwloc, libevent |
-| `build_openmpi_5_custom.sh` | Open MPI 5.0.9 | PMIx, PRRTE, hwloc, libevent |
+| `build_prrte_custom.sh` | PRRTE 3.0.14 | PMIx, hwloc, libevent |
+| `build_openmpi_5_custom.sh` | Open MPI 5.0.11 | PMIx, PRRTE, hwloc, libevent |
 | `build_parmetis_custom_64.sh` | ParMETIS 4.0.3 (64 bits) | OpenMPI, METIS 64 |
 | `build_scotch_ptscotch_custom_64.sh` | PT-SCOTCH 6.0.4 (64 bits) | OpenMPI, METIS 64 |
-| `build_scalapack_custom.sh` | ScaLAPACK 2.2.2 | OpenMPI, OpenBLAS |
+| `build_scalapack_custom.sh` | ScaLAPACK 2.2.3 | OpenMPI, OpenBLAS |
 | `build_codeaster_parallel_mumps32.sh` | Code_Aster LP64 con MPI | todo lo anterior + cadena secuencial |
 | `build_codeaster_parallel_mumps64.sh` | Code_Aster ILP64 con MPI | cadena 64 + ParMETIS/PT-SCOTCH/ScaLAPACK/MUMPS MPI en `fake_root64` |
 

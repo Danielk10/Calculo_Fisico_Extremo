@@ -79,7 +79,7 @@ export SHARED_LDFLAGS="-fuse-ld=lld -Wl,-z,max-page-size=16384 -Wl,-z,common-pag
 
 export PKG_CONFIG_PATH="$FAKE_USR/lib/pkgconfig:$TMX_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 
-VER="${SCALAPACK_VERSION:-2.2.2}"
+VER="${SCALAPACK_VERSION:-2.2.3}"
 TAR="$HOME/scalapack-${VER}.tar.gz"
 SRC="$HOME/scalapack-${VER}"
 BUILD="$HOME/scalapack-build-${VER}"
