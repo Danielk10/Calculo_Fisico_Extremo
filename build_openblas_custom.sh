@@ -96,6 +96,12 @@ SRC="$HOME/OpenBLAS-${OPENBLAS_VERSION}"
 # OpenBLAS usa pthreads (USE_OPENMP=0). NUM_THREADS es el maximo de hilos
 # que puede usar; en ejecucion se controla con OPENBLAS_NUM_THREADS.
 OPENBLAS_MAX_THREADS="${OPENBLAS_MAX_THREADS:-$(nproc)}"
+# Nunca compilar por debajo de 8 hilos: la app puede ejecutarse en telefonos
+# de 8 nucleos aunque el equipo que compila tenga menos. OpenBLAS ajusta el
+# numero real de hilos a los nucleos disponibles en tiempo de ejecucion.
+if [ "$OPENBLAS_MAX_THREADS" -lt 8 ]; then
+  OPENBLAS_MAX_THREADS=8
+fi
 
 need_cmd git make clang gfortran llvm-ar llvm-ranlib ld.lld
 need_cmd readelf

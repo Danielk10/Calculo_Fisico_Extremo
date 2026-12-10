@@ -217,6 +217,12 @@ OPENBLAS_VERSION="0.3.34"
 OPENBLAS_COMMIT="e0166008be8e466242aa76b2ff75ce3f0fbf574a"
 SRC="$SRC64/OpenBLAS-${OPENBLAS_VERSION}"
 OPENBLAS_MAX_THREADS="${OPENBLAS_MAX_THREADS:-$(nproc)}"
+# Nunca compilar por debajo de 8 hilos: la app puede ejecutarse en telefonos
+# de 8 nucleos aunque el equipo que compila tenga menos. OpenBLAS ajusta el
+# numero real de hilos a los nucleos disponibles en tiempo de ejecucion.
+if [ "$OPENBLAS_MAX_THREADS" -lt 8 ]; then
+  OPENBLAS_MAX_THREADS=8
+fi
 
 need_cmd git make clang gfortran llvm-ar llvm-ranlib ld.lld readelf pkg-config
 need_file "$TMX_PREFIX/lib/libpython3.11.so" 2>/dev/null || true

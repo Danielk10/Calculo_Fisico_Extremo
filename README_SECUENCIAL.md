@@ -286,9 +286,10 @@ conservar la instalacion.
 ## Hilos de OpenBLAS en ejecución
 
 OpenBLAS se compila con `USE_THREAD=1` y `USE_OPENMP=0`, así que usa **pthreads**,
-no OpenMP. `NUM_THREADS` se fija al compilar con el valor de `nproc` (se puede
-sobrescribir con `OPENBLAS_MAX_THREADS`) y es el máximo de hilos que la librería
-puede usar.
+no OpenMP. `NUM_THREADS` se fija al compilar con el valor de `nproc`, pero el
+script garantiza un mínimo de **8** (se puede sobrescribir con
+`OPENBLAS_MAX_THREADS`). En ejecución, OpenBLAS usa los núcleos disponibles del
+teléfono hasta ese máximo.
 
 En ejecución, el número real se controla con:
 
