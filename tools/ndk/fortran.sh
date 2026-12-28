@@ -14,18 +14,69 @@ case "$abi" in
     riscv64)     fopts="-march=rv64gc -mabi=lp64d" ;;
 esac
 mkdir -p "$fcdir"
+cat > "$fcdir/fix-base64.py" <<'PY'
+import base64
+import re
+import sys
+
+pat = re.compile(r'^([ \t]*)\.base64[ \t]+(.+)$')
+str_pat = re.compile(r'"([^"]*)"')
+with open(sys.argv[1], 'r', encoding='utf-8', errors='surrogateescape') as fi, \
+     open(sys.argv[2], 'w', encoding='utf-8', errors='surrogateescape') as fo:
+    for line in fi:
+        m = pat.match(line)
+        if m:
+            indent, rest = m.group(1), m.group(2)
+            raw = b''.join(base64.b64decode(s) for s in str_pat.findall(rest))
+            for i in range(0, len(raw), 16):
+                fo.write(indent + '.byte ' + ','.join(f'0x{b:02x}' for b in raw[i:i + 16]) + '\n')
+        else:
+            fo.write(line)
+PY
 cat > "$fcdir/as" <<EOS
 #!/usr/bin/env bash
 set -eu
 args=()
+tmpdir=""
+cleanup() { [[ -n "\$tmpdir" ]] && rm -rf "\$tmpdir"; }
+trap cleanup EXIT
+idx=0
 while ((\$#)); do
  case "\$1" in
    -o) args+=(-o "\$2"); shift ;;
-   -|*.s|*.S) args+=("\$1") ;;
+   -)
+     [[ -z "\$tmpdir" ]] && tmpdir="\$(mktemp -d)"
+     in_s="\$tmpdir/stdin_\${idx}.s"
+     idx=\$((idx + 1))
+     cat > "\$in_s"
+     if grep -q '\.base64[[:space:]]' "\$in_s"; then
+       out_s="\$tmpdir/stdin_\${idx}.s"
+       idx=\$((idx + 1))
+       python3 "$fcdir/fix-base64.py" "\$in_s" "\$out_s"
+       args+=("\$out_s")
+     else
+       args+=("\$in_s")
+     fi
+     ;;
+   *.s|*.S)
+     if [[ -f "\$1" ]] && grep -q '\.base64[[:space:]]' "\$1"; then
+       [[ -z "\$tmpdir" ]] && tmpdir="\$(mktemp -d)"
+       out_s="\$tmpdir/fix_\${idx}.s"
+       idx=\$((idx + 1))
+       python3 "$fcdir/fix-base64.py" "\$1" "\$out_s"
+       args+=("\$out_s")
+     else
+       args+=("\$1")
+     fi
+     ;;
  esac
  shift
 done
-exec "$CC" -c -x assembler "\${args[@]}"
+if [[ -z "\$tmpdir" ]]; then
+  exec "$CC" -c -x assembler "\${args[@]}"
+else
+  "$CC" -c -x assembler "\${args[@]}"
+fi
 EOS
 cat > "$fcdir/gfortran" <<EOS
 #!/usr/bin/env bash
@@ -52,13 +103,22 @@ done
 if (( compile_only == 1 )); then
   filtered=()
   has_src_or_c=0
+  has_E=0
+  has_dM=0
+  has_x=0
   for a in "\$@"; do
     case "\$a" in
       -flto|-flto=*|-ffat-lto-objects) ;;
       -c|-S) has_src_or_c=1; filtered+=("\$a") ;;
+      -E) has_E=1; filtered+=("\$a") ;;
+      -dM) has_dM=1; filtered+=("\$a") ;;
+      -x|-x*) has_x=1; filtered+=("\$a") ;;
       *) filtered+=("\$a") ;;
     esac
   done
+  if (( has_E == 1 && has_dM == 1 && has_x == 0 )); then
+    exec "\$compiler" -B"\$fcdir/" "\${fopts[@]}" -fPIC -cpp -x f95-cpp-input "\${filtered[@]}"
+  fi
   if (( has_src_or_c == 1 )); then
     exec "\$compiler" -B"\$fcdir/" "\${fopts[@]}" -fPIC -fno-lto -ffile-prefix-map="\$work"=. "\${filtered[@]}"
   fi

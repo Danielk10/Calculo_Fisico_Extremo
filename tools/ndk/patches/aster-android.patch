@@ -88,6 +88,24 @@
      }
      fclose( status_file );
      return 0;
+--- a/bibc/utilitai/hpalloc.c
++++ b/bibc/utilitai/hpalloc.c
+@@ -39,13 +39,13 @@
+ void DEFPPPP( HPALLOC, hpalloc, void **addr, ASTERINTEGER *length, ASTERINTEGER *errcode,
+               ASTERINTEGER *abrt ) {
+     void abort();
+-#ifdef ASTER_PLATFORM_LINUX
++#if defined( ASTER_PLATFORM_LINUX ) && !defined( __ANDROID__ )
+     int ir;
+ #endif
+     if ( *length <= 0 ) {
+         *errcode = -1;
+     } else {
+-#ifdef ASTER_PLATFORM_LINUX
++#if defined( ASTER_PLATFORM_LINUX ) && !defined( __ANDROID__ )
+         ir = mallopt( M_MMAP_THRESHOLD, 0 );
+         *addr = (void *)malloc( *length * sizeof( ASTERINTEGER ) );
+         ir = mallopt( M_MMAP_THRESHOLD, 128 * 1024 );
 --- a/bibcxx/wscript
 +++ b/bibcxx/wscript
 @@ -88,7 +88,10 @@
@@ -175,7 +193,29 @@
      # So 'libname' must not have dependencies out of initial LD_LIBRARY_PATH.
 --- a/wscript
 +++ b/wscript
-@@ -475,6 +475,8 @@
+@@ -33,12 +33,20 @@
+ import os.path as osp
+ import sys
+ 
+-from waflib import Build, Configure, Logs, Utils
++from waflib import Build, Configure, Logs, TaskGen, Utils
+ from waflib.Tools.c_config import DEFKEYS
+ from waflib.Tools.fc import fc
+ 
+ from waftools.wafutils import remove_previous
+ 
++
++@TaskGen.feature("c", "cxx", "fc")
++@TaskGen.before_method("propagate_uselib_vars")
++def _android_clear_rpath(self):
++    if os.environ.get("ASTER_ANDROID_DEST_CPU"):
++        self.rpath = []
++        self.env.RPATH = []
++
+ top = "."
+ out = "build"
+ install_suffix = os.environ.get("WAF_DEFAULT_VARIANT") or os.environ.get("WAF_SUFFIX", "mpi")
+@@ -475,6 +483,8 @@
  @Configure.conf
  def check_platform(self):
      self.start_msg("Getting platform")
@@ -184,3 +224,28 @@
      # convert waf (sys.platform) to code_aster terminology
      os_name = self.env.DEST_OS
      if os_name == "cygwin":
+--- a/catalo/wscript
++++ b/catalo/wscript
+@@ -151,7 +151,7 @@
+ 
+         # memory value (not allocated, just a limit)
+         memlim = 4096 + int(float(self.env["addmem"]))
+-        if "32" in platform.architecture()[0]:
++        if "32" in platform.architecture()[0] or "64" not in str(self.env.DEST_CPU):
+             memlim = 2047
+         environ = os.environ.copy()
+         ldpreload = _eval_shell_var(self.env["CONFIG_ENV_LD_PRELOAD"])
+--- a/code_aster/Solvers/IterationSolver/raspen_solver.py
++++ b/code_aster/Solvers/IterationSolver/raspen_solver.py
+@@ -22,7 +22,10 @@
+ 
+ import numpy as np
+ from libaster import asmpi_free, asmpi_get, asmpi_set, asmpi_split
+-from scipy.sparse.linalg import LinearOperator, eigsh, svds
++try:
++    from scipy.sparse.linalg import LinearOperator, eigsh, svds
++except ImportError:
++    LinearOperator = eigsh = svds = None
+ 
+ from ...Objects import redistributePetscMat, applyFactorOnSubBlocks
+ from ...Supervis import ConvergenceError

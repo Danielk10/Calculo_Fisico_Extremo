@@ -30,11 +30,12 @@ atools="$build/aster-tools"
 abuild="$build/aster"
 mkdir -p "$atools" "$abuild" "$build/tmp"
 
-rt_libs="$prefix/lib:$prefix/lib/aster:$abuild/release/bibfor:$abuild/release/bibc:$abuild/release/bibcxx:$abuild/release/libs:$abuild/release/mfront"
-py_path="$src/python/Lib:$prefix/lib:$prefix/lib/python3.11/site-packages:$prefix/lib/aster"
+rt_libs="$prefix/lib:$prefix/lib/aster:$prefix/lib64/aster:$abuild/release/bibfor:$abuild/release/bibc:$abuild/release/bibcxx:$abuild/release/libs:$abuild/release/mfront"
+py_path="$src/python/Lib:$prefix/lib:$prefix/lib/python3.11/site-packages:$prefix/lib/aster:$prefix/lib64/aster"
 
 cat > "$atools/android-exec.sh" <<EOS
 #!/usr/bin/env bash
+export TIMEOUT="\${TIMEOUT:-900}"
 export RUNTIME_LIBS="$rt_libs\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
 export RUNTIME_PYTHONPATH="$py_path\${PYTHONPATH:+:\$PYTHONPATH}"
 export OMP_NUM_THREADS="\${OMP_NUM_THREADS:-1}"
@@ -44,6 +45,7 @@ EOS
 
 cat > "$atools/android-python.sh" <<EOS
 #!/usr/bin/env bash
+export TIMEOUT="\${TIMEOUT:-900}"
 export RUNTIME_LIBS="$rt_libs\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
 export RUNTIME_PYTHONPATH="$py_path\${PYTHONPATH:+:\$PYTHONPATH}"
 export OMP_NUM_THREADS="\${OMP_NUM_THREADS:-1}"
@@ -75,7 +77,13 @@ mfront_args=(--disable-mfront)
 if [[ -x "$work/host/tfel/bin/mfront" && -x "$build/tfel/tfel-config-android" && \
       -s "$prefix/lib/libTFELSystem.so" && -s "$prefix/lib/libMFrontGenericInterface.so" ]]; then
   mkdir -p "$atools/tfelhome/bin"
-  ln -sfn "$work/host/tfel/bin/mfront" "$atools/tfelhome/bin/mfront"
+  rm -f "$atools/tfelhome/bin/mfront"
+  cat > "$atools/tfelhome/bin/mfront" <<EOS
+#!/usr/bin/env bash
+export LD_LIBRARY_PATH="$work/host/tfel/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
+exec "$work/host/tfel/bin/mfront" "\$@"
+EOS
+  chmod +x "$atools/tfelhome/bin/mfront"
   ln -sfn "$build/tfel/tfel-config-android" "$atools/tfelhome/bin/tfel-config"
   ln -sfn "$prefix/lib" "$atools/tfelhome/lib"
   ln -sfn "$prefix/include" "$atools/tfelhome/include"
@@ -119,32 +127,39 @@ export INCLUDES_PYEMBED="$prefix/include/python3.11"
 export LIB_PYEMBED="python3_11"
 
 cd "$src/aster"
-"$hostpy" ./waf configure \
-  -o "$abuild" \
-  --prefix="$prefix" \
-  --python="$atools/android-python.sh" \
-  --disable-mpi \
-  --enable-openmp \
-  --disable-lto \
-  --maths-libs=openblas \
-  --enable-hdf5 \
-  --enable-med \
-  --enable-metis \
-  --enable-scotch \
-  --enable-mumps \
-  --disable-petsc \
-  --disable-parmetis \
-  --without-hg \
-  "${mfront_args[@]}"
+if [[ "${ASTER_SKIP_CONFIGURE:-0}" != "1" || ! -f "$abuild/c4che/release_cache.py" ]]; then
+  "$hostpy" ./waf.engine configure \
+    -o "$abuild" \
+    --prefix="$prefix" \
+    --libdir="$prefix/lib" \
+    --python="$atools/android-python.sh" \
+    --disable-mpi \
+    --enable-openmp \
+    --disable-lto \
+    --maths-libs=openblas \
+    --enable-hdf5 \
+    --enable-med \
+    --enable-metis \
+    --enable-scotch \
+    --enable-mumps \
+    --disable-petsc \
+    --disable-parmetis \
+    --without-hg \
+    "${mfront_args[@]}"
+fi
 
-"$hostpy" ./waf build_release -j "$jobs"
-"$hostpy" ./waf install_release -j "$jobs"
+"$hostpy" ./waf.engine build_release -j "$jobs"
+"$hostpy" ./waf.engine install_release -j "$jobs"
 
-test -s "$prefix/lib/aster/libaster.so"
-test -s "$prefix/lib/aster/libbibfor.so"
-test -s "$prefix/lib/aster/elem.1"
-bash "$tools_dir/check-elf.sh" "$abi" "$prefix/lib/aster"/*.so
-"$bin/llvm-nm" -D --defined-only "$prefix/lib/libgomp.so" | grep -q ' GOMP_parallel$'
-if "$READELF" -d "$prefix/lib/aster/libaster.so" "$prefix/lib/aster/libbibfor.so" | grep -q 'libomp\.so'; then
+aster_libdir="$prefix/lib/aster"
+if [[ ! -d "$aster_libdir" && -d "$prefix/lib64/aster" ]]; then
+  ln -sfn ../lib64/aster "$aster_libdir"
+fi
+test -s "$aster_libdir/libaster.so"
+test -s "$aster_libdir/libbibfor.so"
+test -s "$aster_libdir/elem.1"
+bash "$tools_dir/check-elf.sh" "$abi" "$aster_libdir"/*.so
+"$bin/llvm-nm" -D --defined-only "$prefix/lib/libgomp.so" | grep ' GOMP_parallel$' >/dev/null
+if "$READELF" -d "$aster_libdir/libaster.so" "$aster_libdir/libbibfor.so" | grep 'libomp\.so' >/dev/null; then
   echo "Code_Aster enlazó libomp.so por error" >&2; exit 1
 fi

@@ -20,6 +20,7 @@ from code_aster.Commands import (
     AFFE_MODELE,
     CALC_CHAMP,
     DEBUT,
+    DEFI_GROUP,
     DEFI_MATERIAU,
     FIN,
     IMPR_RESU,
@@ -43,6 +44,7 @@ EXPECTED_UX = SIGMA * L / E
 EXPECTED_RX = -SIGMA * AREA
 
 mesh = LIRE_MAILLAGE(UNITE=20, FORMAT="MED")
+mesh = DEFI_GROUP(reuse=mesh, MAILLAGE=mesh, CREA_GROUP_NO=_F(TOUT_GROUP_MA="OUI"))
 
 model = AFFE_MODELE(
     MAILLAGE=mesh,
@@ -66,7 +68,7 @@ res = MECA_STATIQUE(
     MODELE=model,
     CHAM_MATER=field_mat,
     EXCIT=_F(CHARGE=bc),
-    SOLVEUR=_F(METHODE="MUMPS", RENUM="METIS"),
+    SOLVEUR=_F(METHODE="MUMPS", RENUM=os.environ.get("ASTER_SMOKE_RENUM", "METIS")),
 )
 
 res = CALC_CHAMP(
@@ -82,9 +84,8 @@ tab_dx = POST_RELEVE_T(
         INTITULE="UX_END",
         RESULTAT=res,
         NOM_CHAM="DEPL",
-        GROUP_MA="LOAD_X",
+        GROUP_NO="LOAD_X",
         NOM_CMP="DX",
-        RESULTANTE=None,
     )
 )
 rows_dx = tab_dx.EXTR_TABLE().values()["DX"]
@@ -97,7 +98,7 @@ tab_rx = POST_RELEVE_T(
         INTITULE="RX_FIX",
         RESULTAT=res,
         NOM_CHAM="REAC_NODA",
-        GROUP_MA="FIX_X",
+        GROUP_NO="FIX_X",
         RESULTANTE="DX",
     )
 )
@@ -114,7 +115,14 @@ print(
 assert ux_err < 1.0e-5, f"Displacement mismatch: {ux_mean} vs {EXPECTED_UX}"
 assert rx_err < 1.0e-5, f"Reaction equilibrium mismatch: {rx_sum} vs {EXPECTED_RX}"
 
-IMPR_RESU(FORMAT="MED", UNITE=80, RESU=_F(RESULTAT=res, NOM_CHAM=("DEPL", "REAC_NODA")))
+IMPR_RESU(
+    FORMAT="MED",
+    UNITE=80,
+    RESU=(
+        _F(RESULTAT=res, NOM_CHAM="DEPL", NOM_CHAM_MED="DEPL_OUT"),
+        _F(RESULTAT=res, NOM_CHAM="REAC_NODA", NOM_CHAM_MED="REAC_OUT"),
+    ),
+)
 
 # Volver a leer el archivo MED recién escrito para comprobar lectura/escritura MED.
 res_reread = LIRE_RESU(
@@ -123,7 +131,7 @@ res_reread = LIRE_RESU(
     MODELE=model,
     UNITE=80,
     TOUT_ORDRE="OUI",
-    FORMAT_MED=_F(NOM_CHAM="DEPL", NOM_CHAM_MED="res_____DEPL"),
+    FORMAT_MED=_F(NOM_CHAM="DEPL", NOM_CHAM_MED="DEPL_OUT"),
 )
 tab_dx2 = POST_RELEVE_T(
     ACTION=_F(
@@ -131,7 +139,7 @@ tab_dx2 = POST_RELEVE_T(
         INTITULE="UX_REREAD",
         RESULTAT=res_reread,
         NOM_CHAM="DEPL",
-        GROUP_MA="LOAD_X",
+        GROUP_NO="LOAD_X",
         NOM_CMP="DX",
     )
 )
