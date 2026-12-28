@@ -66,3 +66,15 @@ Las pruebas de enlace estático no cubren la carga de bibliotecas compartidas. L
 - [Code_Aster](https://gitlab.com/codeaster/src) y [prerrequisitos](https://codeaster.readthedocs.io/en/latest/installation.html)
 - [Gmsh](https://gmsh.info/) y [Open CASCADE](https://github.com/Open-Cascade-SAS/OCCT/releases)
 - [GNU Fortran](https://gcc.gnu.org/fortran/) y [CPython](https://www.python.org/)
+
+## Reanudación y pruebas de Python
+
+Una vez terminada una etapa, se pueden guardar los prefijos Android en el directorio personal. La copia no incluye las fuentes, el SDK ni los objetos intermedios. Al restaurar sobre un directorio de trabajo nuevo, preparar antes las fuentes y usar la misma revisión de herramientas. El script verifica las sumas y rechaza sobrescribir un prefijo existente.
+
+```bash
+bash tools/ndk/checkpoint.sh save arm64-v8a x86_64 armeabi-v7a x86 riscv64
+# Después de preparar un directorio de trabajo nuevo
+bash tools/ndk/checkpoint.sh restore arm64-v8a
+```
+
+La ubicación por defecto es `~/.local/share/android-cae/aster`. Con una imagen de Android preparada, `bash tools/ndk/check-python.sh arm64-v8a` valida la biblioteca estándar comprimida y el intérprete en el formato empleado por la app.
