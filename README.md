@@ -78,3 +78,7 @@ bash tools/ndk/checkpoint.sh restore arm64-v8a
 ```
 
 La ubicación por defecto es `~/.local/share/android-cae/aster`. Con una imagen de Android preparada, `bash tools/ndk/check-python.sh arm64-v8a` valida la biblioteca estándar comprimida y el intérprete en el formato empleado por la app.
+
+Para comprobar los componentes por ABI en una máquina limpia, el flujo de GitHub Actions `Bibliotecas Android` usa una matriz independiente de cinco trabajos. Se ejecuta en la rama de migración cuando cambia el propio archivo del flujo. Las etapas de cálculo y CAD se verifican por separado. Se conservan en caché los prefijos completos de compilaciones satisfactorias. No se generan publicaciones ni se emplean credenciales de firma. La caché no sustituye la copia local.
+
+En Linux se pueden reproducir las etapas con `bash tools/ndk/build-native.sh arm64-v8a` después de ejecutar `prepare.sh`. Para acotar el trabajo se pueden especificar etapas en orden, por ejemplo `bash tools/ndk/build-native.sh x86 gomp check-fortran`. Los registros se guardan en `$CAE_BUILD_ROOT/logs`.

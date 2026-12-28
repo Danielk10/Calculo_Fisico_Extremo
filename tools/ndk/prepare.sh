@@ -21,6 +21,7 @@ while read -r name digest path; do
   dpkg-deb -x "host/gcc16/debs/$name.deb" host/gcc16
 done < "$here/gfortran.lock"
 while read -r archive name digest url; do
+  if [[ -n "${CAE_SOURCES:-}" && " $CAE_SOURCES " != *" $name "* ]]; then continue; fi
   fetch "dl/$archive" "$digest" "$url"
   if [[ ! -d src/$name ]]; then
     stage="$(mktemp -d "$work/src/.extract-XXXXXX")"
@@ -39,6 +40,7 @@ for file in "$here"/patches/*.patch; do
     gomp-*|gfortran-*) tree=gcc ;;
     *) tree="$(basename "$file" | cut -d- -f1)" ;;
   esac
+  if [[ -n "${CAE_SOURCES:-}" && " $CAE_SOURCES " != *" $tree "* ]]; then continue; fi
   if ! patch --dry-run --silent -R -f -p1 -d "src/$tree" < "$file" >/dev/null; then
     patch --batch --forward -p1 -d "src/$tree" < "$file"
   fi

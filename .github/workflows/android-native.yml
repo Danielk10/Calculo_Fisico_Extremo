@@ -1,0 +1,56 @@
+name: Bibliotecas Android
+on:
+  push:
+    branches: [ndk-5abi]
+    paths: ['.github/workflows/android-native.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    name: ${{ matrix.abi }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64, armeabi-v7a, x86, riscv64]
+    env:
+      CAE_BUILD_ROOT: /tmp/android-cae
+      CAE_SOURCES: gcc ffi python hdf5 openblas occt
+      ABI: ${{ matrix.abi }}
+      JOBS: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Instalar NDK y herramientas de prueba
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user ninja-build libmpc3
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+      - name: Verificar fuentes y preparar el compilador
+        run: bash tools/ndk/prepare.sh > /tmp/prepare.log || { tail -40 /tmp/prepare.log; exit 1; }
+      - name: Fortran, OpenMP y Python
+        id: base
+        run: |
+          bash tools/ndk/build-native.sh "$ABI" gomp check-fortran libgfortran check-runtime python
+          bash tools/ndk/run-android.sh "$ABI" "$CAE_BUILD_ROOT/build/$ABI/probe/sum-static"
+          bash tools/ndk/run-android.sh "$ABI" "$CAE_BUILD_ROOT/build/$ABI/probe/io-static"
+          python3 tools/ndk/package-python.py "$CAE_BUILD_ROOT/runtime" "$ABI"
+      - name: HDF5
+        if: ${{ !cancelled() && steps.base.outcome != 'skipped' }}
+        run: bash tools/ndk/build-native.sh "$ABI" hdf5
+      - name: OpenBLAS con LAPACK
+        if: ${{ !cancelled() && steps.base.outcome != 'skipped' }}
+        run: bash tools/ndk/build-native.sh "$ABI" openblas
+      - name: Open CASCADE
+        if: ${{ !cancelled() && steps.base.outcome != 'skipped' }}
+        run: bash tools/ndk/build-native.sh "$ABI" occt
+      - name: Conservar el resultado de la compilación en caché
+        if: success()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: /tmp/android-cae/prefix/${{ matrix.abi }}
+          key: ndk30-${{ matrix.abi }}-${{ hashFiles('tools/ndk/**') }}
