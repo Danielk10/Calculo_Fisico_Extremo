@@ -32,3 +32,22 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Archivos privados, dependencias y resultados generados
+keystore.properties
+*.p12
+*.pem
+*.key
+pc-api-*.json
+__pycache__/
+*.pyc
+*.o
+*.a
+*.mod
+*.so
+*.so.*
+core
+core.*
+/fake_root*/
+/libs/
+/logs/
