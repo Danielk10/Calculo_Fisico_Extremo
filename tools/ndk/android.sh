@@ -24,6 +24,10 @@ build="$work/build/$abi"
 prefix="$work/prefix/$abi"
 test -x "$bin/$target-clang" || { echo "No existe el compilador $bin/$target-clang" >&2; exit 2; }
 mkdir -p "$build" "$prefix"/{include,lib,bin} "$work/logs"
+stl_dir="${triple/armv7a-/arm-}"
+if [[ ! -s "$prefix/lib/libc++_shared.so" && -s "$toolchain/sysroot/usr/lib/$stl_dir/libc++_shared.so" ]]; then
+  install -m 644 "$toolchain/sysroot/usr/lib/$stl_dir/libc++_shared.so" "$prefix/lib/libc++_shared.so"
+fi
 export CC="$bin/$target-clang" CXX="$bin/$target-clang++"
 export AR="$bin/llvm-ar" RANLIB="$bin/llvm-ranlib" STRIP="$bin/llvm-strip" READELF="$bin/llvm-readelf"
 export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" PKG_CONFIG_PATH=

@@ -1,0 +1,186 @@
+--- a/bibc/utilitai/debugging.c
++++ b/bibc/utilitai/debugging.c
+@@ -20,7 +20,9 @@
+ 
+ #include "aster.h"
+ 
+-#ifndef ASTER_PLATFORM_MINGW
++#if defined(__ANDROID__)
++/* Android Bionic API 24 no proporciona <execinfo.h>. */
++#elif !defined(ASTER_PLATFORM_MINGW)
+ #include <execinfo.h>
+ #else
+ #include <windows.h>
+@@ -40,7 +42,9 @@
+ void DEF0( PRINT_TRACE, print_trace ) {
+ #ifdef ASTER_HAVE_BACKTRACE
+ 
+-#ifndef ASTER_PLATFORM_MINGW
++#if defined(__ANDROID__)
++    fprintf( stderr, "Traceback unavailable on Android Bionic\n" );
++#elif !defined(ASTER_PLATFORM_MINGW)
+     void *array[LEVEL];
+     size_t size;
+     char **strings;
+--- a/bibc/utilitai/matfpe.c
++++ b/bibc/utilitai/matfpe.c
+@@ -56,7 +56,7 @@
+     if ( compteur_fpe < 1 ) {
+ #if defined ASTER_PLATFORM_MINGW
+         _controlfp( _MCW_EM, _MCW_EM );
+-#else
++#elif !defined(__ANDROID__)
+         fedisableexcept( ASTER_SIGFPE );
+ #endif
+         /* définition du handler : hanfpe appelle UTMFPE qui fait UTMESS('F') */
+@@ -66,7 +66,7 @@
+ #if defined ASTER_PLATFORM_MINGW
+         _clearfp();
+         _controlfp( _EM_UNDERFLOW | _EM_DENORMAL | _EM_INEXACT, _MCW_EM );
+-#else
++#elif !defined(__ANDROID__)
+         feclearexcept( ASTER_SIGFPE );
+         feenableexcept( ASTER_SIGFPE );
+ #endif
+@@ -80,7 +80,7 @@
+ 
+ void aster_fe_invalid( const int enable ) {
+ 
+-#if defined ASTER_HAVE_SUPPORT_FPE && defined ASTER_PLATFORM_LINUX
++#if defined ASTER_HAVE_SUPPORT_FPE && defined ASTER_PLATFORM_LINUX && !defined(__ANDROID__)
+     // FE_INVALID was not enabled on mingw
+ 
+     /* permet juste de vérifier où on en est si besoin ! */
+--- a/bibc/utilitai/inisig.c
++++ b/bibc/utilitai/inisig.c
+@@ -83,7 +83,7 @@
+     ieee_handler( "set", "common", hanfpe );
+     ieee_handler( "clear", "invalid", hanfpe );
+ 
+-#elif defined ASTER_PLATFORM_LINUX
++#elif defined ASTER_PLATFORM_LINUX && !defined(__ANDROID__)
+ 
+     /* Enable some exceptions. At startup all exceptions are masked. */
+     feenableexcept( ASTER_SIGFPE );
+--- a/bibc/utilitai/mempid.c
++++ b/bibc/utilitai/mempid.c
+@@ -151,6 +151,15 @@
+     }
+ 
+     while ( fgets( line, sizeof( line ), status_file ) ) {
++#ifdef __ANDROID__
++        // En Android VmSize incluye reservas virtuales del linker/ART/QEMU; usar RSS/HWM.
++        if ( sscanf( line, "VmRSS: %ld kB", &memory_kb ) == 1 ) {
++            val[0] = memory_kb;
++        }
++        if ( sscanf( line, "VmHWM: %ld kB", &memory_kb ) == 1 ) {
++            val[1] = memory_kb;
++        }
++#else
+         // VmRSS or VmSize
+         if ( sscanf( line, "VmSize: %ld kB", &memory_kb ) == 1 ) {
+             val[0] = memory_kb;
+@@ -158,6 +167,7 @@
+         if ( sscanf( line, "VmPeak: %ld kB", &memory_kb ) == 1 ) {
+             val[1] = memory_kb;
+         }
++#endif
+     }
+     fclose( status_file );
+     return 0;
+--- a/bibcxx/wscript
++++ b/bibcxx/wscript
+@@ -88,7 +88,10 @@
+ @Configure.conf
+ def check_bibcxx_depends(self):
+     """check dependencies of bibcxx"""
+-    self.check_cxx(uselib_store="CXX", lib="stdc++")
++    if self.check_cxx(uselib_store="CXX", lib="c++_shared", mandatory=False):
++        return
++    if not self.check_cxx(uselib_store="CXX", lib="stdc++", mandatory=False):
++        self.check_cxx(uselib_store="CXX", lib="c++")
+     if self.env.CC_NAME.lower() == "gcc" and int(self.env.CC_VERSION[0] or 0) < 9:
+         self.check_cxx(uselib_store="CXX", lib="stdc++fs")
+ 
+--- a/waftools/parallel.py
++++ b/waftools/parallel.py
+@@ -201,11 +201,19 @@
+             except self.errors.ConfigurationError:
+                 pass
+             else:
+-                self.env["CFLAGS_OPENMP"] = self.env["FCFLAGS_OPENMP"]
+-                self.env["CCFLAGS_OPENMP"] = self.env["FCFLAGS_OPENMP"]
+-                self.env["CCLINKFLAGS_OPENMP"] = self.env["FCLINKFLAGS_OPENMP"]
+-                self.env["CXXFLAGS_OPENMP"] = self.env["FCFLAGS_OPENMP"]
+-                self.env["CXXLINKFLAGS_OPENMP"] = self.env["FCLINKFLAGS_OPENMP"]
++                if os.environ.get("ASTER_ANDROID_FORTRAN_OPENMP") == "1":
++                    # En Android OpenMP se limita a Fortran (libgomp) sin enlazar libomp en Clang.
++                    self.env["CFLAGS_OPENMP"] = []
++                    self.env["CCFLAGS_OPENMP"] = []
++                    self.env["CCLINKFLAGS_OPENMP"] = []
++                    self.env["CXXFLAGS_OPENMP"] = []
++                    self.env["CXXLINKFLAGS_OPENMP"] = []
++                else:
++                    self.env["CFLAGS_OPENMP"] = self.env["FCFLAGS_OPENMP"]
++                    self.env["CCFLAGS_OPENMP"] = self.env["FCFLAGS_OPENMP"]
++                    self.env["CCLINKFLAGS_OPENMP"] = self.env["FCLINKFLAGS_OPENMP"]
++                    self.env["CXXFLAGS_OPENMP"] = self.env["FCFLAGS_OPENMP"]
++                    self.env["CXXLINKFLAGS_OPENMP"] = self.env["FCLINKFLAGS_OPENMP"]
+                 break
+         else:
+             self.fatal("Could not set OpenMP")
+--- a/waftools/ext_aster.py
++++ b/waftools/ext_aster.py
+@@ -80,8 +80,29 @@
+ run_process_native = Utils.run_process
+ 
+ 
++def _is_android_target_elf(prog):
++    if not prog or not osp.isfile(prog):
++        return False
++    try:
++        with open(prog, "rb") as f:
++            head = f.read(4096)
++        return head.startswith(b"\x7fELF") and b"/system/bin/linker" in head
++    except OSError:
++        return False
++
++
+ def run_process_with_wine(cmd, kwargs, cargs={}):
+     """Wraps :py:func:`waflib.Utils.run_process` using `wine` when necessary."""
++    android_exec = os.environ.get("ASTER_ANDROID_EXEC")
++    if android_exec:
++        shell = kwargs.get("shell", False)
++        prog = cmd[0] if not shell and isinstance(cmd, (list, tuple)) and cmd else (cmd.split()[0] if shell and isinstance(cmd, str) and cmd.split() else "")
++        if _is_android_target_elf(prog):
++            if shell:
++                cmd = f"{android_exec} {cmd}"
++            else:
++                cmd = [android_exec] + list(cmd)
++            return run_process_native(cmd, kwargs, cargs)
+     if MINGW_CROSS_COMPILATION:
+         shell = kwargs["shell"]
+         prog = cmd[0] if not shell else cmd.split()[0]
+--- a/mfront/wscript
++++ b/mfront/wscript
+@@ -234,6 +234,9 @@
+ @Configure.conf
+ def check_cxx11_abi(self):
+     import ctypes
++    if os.environ.get("ASTER_ANDROID_EXEC"):
++        # Android usa libc++_shared del NDK, no libstdc++.
++        return
+ 
+     # LD_LIBRARY_PATH is not reread now.
+     # So 'libname' must not have dependencies out of initial LD_LIBRARY_PATH.
+--- a/wscript
++++ b/wscript
+@@ -475,6 +475,8 @@
+ @Configure.conf
+ def check_platform(self):
+     self.start_msg("Getting platform")
++    if os.environ.get("ASTER_ANDROID_DEST_CPU"):
++        self.env.DEST_CPU = os.environ["ASTER_ANDROID_DEST_CPU"]
+     # convert waf (sys.platform) to code_aster terminology
+     os_name = self.env.DEST_OS
+     if os_name == "cygwin":

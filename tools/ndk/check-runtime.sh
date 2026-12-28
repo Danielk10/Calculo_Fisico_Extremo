@@ -39,9 +39,9 @@ int main(void) {
 C
 "$FC" -O2 -c writer.f90 reader.f90
 "$CC" -shared $ldflags -Wl,-soname,libwriter.so -o libwriter.so writer.o \
-  -Wl,--whole-archive "$prefix/lib/libgfortran.a" "$prefix/lib/libgomp.a" \
-  -Wl,--no-whole-archive "$prefix/lib/libbacktrace.a" -lm -ldl
-"$CC" -shared $ldflags -Wl,-soname,libreader.so -o libreader.so reader.o -L. -lwriter
-"$CC" $ldflags -fPIE -pie io.c -L. -lreader -lwriter -o io
+  -L"$prefix/lib" -lgfortran -lgomp -lm -ldl
+"$CC" -shared $ldflags -Wl,-soname,libreader.so -o libreader.so reader.o \
+  -L"$prefix/lib" -lgfortran -lgomp -lm -ldl
+"$CC" $ldflags -fPIE -pie io.c -L. -L"$prefix/lib" -lreader -lwriter -lgfortran -lgomp -o io
 "$CC" $ldflags -static io.c reader.o writer.o "$prefix/lib/libgfortran.a" \
   "$prefix/lib/libbacktrace.a" -lm -ldl -o io-static

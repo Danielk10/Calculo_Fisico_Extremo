@@ -26,3 +26,7 @@ printf '%s\n' 'include Makefile' 'runtime-headers: $(BUILT_SOURCES)' > headers.m
 make -j"$jobs" -f headers.mk runtime-headers
 make -j"$jobs" libgfortran.la
 install -m644 .libs/libgfortran.a "$prefix/lib/"
+"$CC" -shared $ldflags -Wl,-soname,libgfortran.so -o "$prefix/lib/libgfortran.so" \
+  -Wl,--whole-archive "$prefix/lib/libgfortran.a" -Wl,--no-whole-archive \
+  "$prefix/lib/libbacktrace.a" -lm -ldl
+test -s "$prefix/lib/libgfortran.so"

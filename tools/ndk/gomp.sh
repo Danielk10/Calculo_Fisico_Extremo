@@ -14,3 +14,6 @@ fi
 make -j"$jobs" libgomp.la
 install -m 644 .libs/libgomp.a "$prefix/lib/"
 install -m 644 omp.h "$prefix/include/"
+"$CC" -shared $ldflags -Wl,-soname,libgomp.so -o "$prefix/lib/libgomp.so" \
+  -Wl,--whole-archive "$prefix/lib/libgomp.a" -Wl,--no-whole-archive -ldl -lm
+test -s "$prefix/lib/libgomp.so"
