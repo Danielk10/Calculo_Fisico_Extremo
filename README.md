@@ -4,7 +4,7 @@ Aplicación Android en desarrollo para resolver modelos con Code_Aster, mallar c
 
 ## Progreso
 
-La migración está en curso. El primer programa de prueba Fortran se ha compilado y enlazado con GNU OpenMP para las cinco ABI. La suma de 1 a 100 devuelve 5050 con uno y cuatro hilos en ARM64 con las bibliotecas de Android API 24 sobre QEMU. Esto valida el enlace del ejemplo. El motor y sus módulos científicos aún necesitan compilación y pruebas.
+La migración está en curso. El primer programa de prueba Fortran se ha compilado y enlazado con GNU OpenMP para las cinco ABI. Bajo QEMU la suma de 1 a 100 devuelve 5050 y el programa comprueba que se ejecutaron uno y cuatro hilos. Se usó el enlazador de Android API 24 para ARM y x86 de 32 y 64 bits. Para RISC-V se probó únicamente el ejecutable estático con Bionic del NDK. En ARM64 una biblioteca abrió y escribió en la unidad Fortran 44 y otra leyó 5050 y la cerró. El motor y sus módulos científicos aún necesitan compilación y pruebas.
 
 | ABI | API mínima de compilación nativa | Compilador del NDK |
 |---|---:|---|
@@ -36,10 +36,30 @@ Los scripts siguientes están en validación. Cada uno usa un prefijo independie
 ```bash
 bash tools/ndk/libgfortran.sh arm64-v8a
 bash tools/ndk/python.sh arm64-v8a
+bash tools/ndk/openblas.sh arm64-v8a
+bash tools/ndk/hdf5.sh arm64-v8a
 bash tools/ndk/occt.sh arm64-v8a
 ```
 
 Las versiones y sumas de las fuentes están en [sources.lock](tools/ndk/sources.lock). Se evalúan Code_Aster 18.2.2 y la estable 17.6.0. Las pruebas deben cubrir los tamaños de enteros, las bibliotecas numéricas, el intercambio MED, el mallado de geometría STEP y un cálculo de referencia antes de empaquetar una versión.
+
+## Comprobación local con QEMU
+
+En Linux se requieren qemu-user y debugfs. Para las cuatro ABI de API 24 se puede extraer el enlazador de una imagen oficial de Android instalada con el SDK. En x86 también sirve la imagen x86_64 que incluye el enlazador de 32 bits. El directorio de prueba se mantiene fuera del repositorio. No redistribuir las imágenes.
+
+```bash
+abi=arm64-v8a
+bash tools/ndk/extract-bionic.sh "$abi" "$ANDROID_SDK_ROOT/system-images/android-24/default/$abi/system.img"
+probe="$CAE_BUILD_ROOT/build/$abi/probe"
+bash tools/ndk/run-android.sh "$abi" "$probe/sum"
+bash tools/ndk/check-runtime.sh "$abi"
+RUNTIME_LIBS="$probe" bash tools/ndk/run-android.sh "$abi" "$probe/io"
+bash tools/ndk/run-android.sh "$abi" "$CAE_BUILD_ROOT/prefix/$abi/bin/python3.11" \
+    -c 'import math,ctypes,decimal,struct,json,zlib; assert math.factorial(7) == 5040'
+bash tools/ndk/run-android.sh riscv64 "$CAE_BUILD_ROOT/build/riscv64/probe/sum-static"
+```
+
+Las pruebas de enlace estático no cubren la carga de bibliotecas compartidas. Las pruebas de proceso con QEMU tampoco verifican la instalación ni las restricciones de una app en un dispositivo.
 
 ## Procedencia
 

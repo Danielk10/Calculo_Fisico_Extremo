@@ -15,7 +15,11 @@ fi
 cp "$src/gcc/libgcc/gthr-posix.h" gthr-default.h
 # El solver usa reales de 4 y 8 bytes. En Android x86 long double difiere
 # del tipo extendido que el compilador cruzado de Linux presupone.
-if [[ "$abi" == x86* ]]; then sed -i "s/'4 8 10 16'/'4 8'/g" Makefile; fi
+if [[ "$abi" == x86* ]]; then
+  sed -i "s/'4 8 10 16'/'4 8'/g" Makefile
+  # %v es un modificador propio de GCC para AVX. El NDK usa aquí SSE.
+  sed -i 's/%vstmxcsr/stmxcsr/g; s/%vldmxcsr/ldmxcsr/g' fpu-target.h
+fi
 # Generar cabeceras antes de la biblioteca sin construir el backend coarray de Linux.
 printf '%s\n' 'include Makefile' 'runtime-headers: $(BUILT_SOURCES)' > headers.mk
 make -j"$jobs" -f headers.mk runtime-headers
