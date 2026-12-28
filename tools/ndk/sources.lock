@@ -9,3 +9,7 @@ occt.tgz occt 4b3ecaa559cd4f772a8a763668ca692bf79a36b05c41e8871139eb8d4625de9c h
 gmsh.tgz gmsh 53c52947240ef56edd82ca568f82345a0b4b7814e6090bb473233dab32b56851 https://gmsh.info/src/gmsh-5.0.0-source.tgz
 aster18.tgz aster18 844b6bb83a0536db7cb72f037a3188f5aebe74e552476e146276ef0fddf392b3 https://gitlab.com/codeaster/src/-/archive/18.2.2/src-18.2.2.tar.gz
 aster.tgz aster 9e720ce501d78db7de597042833911751150fcbbe7c49f5edf6db3b3d5137d97 https://gitlab.com/codeaster/src/-/archive/17.6.0/src-17.6.0.tar.gz
+scotch.tar.gz scotch 8ef4719d6a3356e9c4ca7fefd7e2ac40deb69779a5c116f44da75d13b3d2c2c3 https://gitlab.inria.fr/scotch/scotch/-/archive/v7.0.4/scotch-v7.0.4.tar.gz
+mumps.tgz mumps 84a47f7c4231b9efdf4d4f631a2cae2bdd9adeaabc088261d15af040143ed112 https://mumps-solver.org/MUMPS_5.7.3.tar.gz
+tfel.tgz tfel a49f3f2116cbb69c9765a14ebacabf9ce04b51c5d9c7aa4370ea5a6160c95267 https://github.com/thelfer/tfel/archive/refs/tags/TFEL-4.2.6.tar.gz
+mgis.tgz mgis 35ec2306ea26d988e66cf87ab8b8a2057957dd875a740c8819a48814dbf6b2b2 https://github.com/thelfer/MFrontGenericInterfaceSupport/archive/refs/tags/MFrontGenericInterfaceSupport-2.2.3.tar.gz

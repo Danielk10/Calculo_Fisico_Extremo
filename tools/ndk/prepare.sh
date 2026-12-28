@@ -35,6 +35,17 @@ while read -r archive name digest url; do
     exit 1
   }
 done < "$here/sources.lock"
+while read -r name rev branch url; do
+  [[ -n "${CAE_SOURCES:-}" && " $CAE_SOURCES " != *" $name "* ]] && continue
+  if [[ ! -d src/$name ]]; then
+    hg clone -q -b "$branch" -u "$rev" "$url" "src/$name"
+  fi
+  actual="$(hg -R "src/$name" id -i | sed 's/+$//')"
+  [[ "${actual:0:${#rev}}" == "$rev" ]] || {
+    echo "Revisión inesperada en src/$name: $actual (esperada $rev)" >&2
+    exit 1
+  }
+done < "$here/hg.lock"
 for file in "$here"/patches/*.patch; do
   case "$(basename "$file")" in
     gomp-*|gfortran-*) tree=gcc ;;
