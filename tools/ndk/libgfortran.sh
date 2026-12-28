@@ -17,6 +17,7 @@ cp "$src/gcc/libgcc/gthr-posix.h" gthr-default.h
 # del tipo extendido que el compilador cruzado de Linux presupone.
 if [[ "$abi" == x86* ]]; then
   sed -i "s/'4 8 10 16'/'4 8'/g" Makefile
+  make fpu-target.h
   # %v es un modificador propio de GCC para AVX. El NDK usa aquí SSE.
   sed -i 's/%vstmxcsr/stmxcsr/g; s/%vldmxcsr/ldmxcsr/g' fpu-target.h
 fi

@@ -4,6 +4,9 @@ on:
     branches: [ndk-5abi]
     paths: ['.github/workflows/android-native.yml']
   workflow_dispatch:
+concurrency:
+  group: android-native-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -27,7 +30,7 @@ jobs:
       - name: Instalar NDK y herramientas de prueba
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-user ninja-build libmpc3
+          sudo apt-get install -y --no-install-recommends qemu-user ninja-build libmpc3 libisl23 m4
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
       - name: Verificar fuentes y preparar el compilador
