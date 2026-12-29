@@ -239,6 +239,9 @@ for s in "\${fc_srcs[@]}"; do
 done
 
 link_cmd=("\$cc" "-Wl,-z,max-page-size=16384,-z,relro,-z,now")
+if (( is_shared == 1 )) && [[ "$abi" == "riscv64" ]]; then
+  link_cmd+=(-Wl,-Bsymbolic)
+fi
 if (( is_shared == 0 && is_static == 0 )); then
   link_cmd+=(-fPIE -pie)
 fi
