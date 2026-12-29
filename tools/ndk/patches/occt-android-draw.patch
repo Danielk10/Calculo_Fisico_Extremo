@@ -1,6 +1,6 @@
 diff -ruN a/CMakeLists.txt b/CMakeLists.txt
---- a/CMakeLists.txt	2026-12-29 10:41:39.733782152 +0000
-+++ b/CMakeLists.txt	2026-12-29 10:41:39.734543177 +0000
+--- a/CMakeLists.txt	2026-11-21 22:23:39.000000000 +0000
++++ b/CMakeLists.txt	2026-12-29 15:21:46.460141238 +0000
 @@ -427,8 +427,7 @@
  endforeach()
  
@@ -11,3 +11,108 @@ diff -ruN a/CMakeLists.txt b/CMakeLists.txt
  endif()
  if ("${CMAKE_SYSTEM_NAME}" STREQUAL "WindowsStore" AND BUILD_MODULE_Draw)
    message (STATUS "Info. Draw module is turned off due to it is not supported on UWP")
+diff -ruN a/src/FoundationClasses/TKernel/NCollection/NCollection_IncAllocator.cxx b/src/FoundationClasses/TKernel/NCollection/NCollection_IncAllocator.cxx
+--- a/src/FoundationClasses/TKernel/NCollection/NCollection_IncAllocator.cxx	2026-11-21 22:23:39.000000000 +0000
++++ b/src/FoundationClasses/TKernel/NCollection/NCollection_IncAllocator.cxx	2026-12-29 15:21:46.467877477 +0000
+@@ -16,6 +16,7 @@
+ #include <Standard_OutOfMemory.hxx>
+ 
+ #include <cmath>
++#include <cstddef>
+ 
+ IMPLEMENT_STANDARD_RTTIEXT(NCollection_IncAllocator, NCollection_BaseAllocator)
+ 
+@@ -28,6 +29,14 @@
+   static constexpr unsigned THE_LARGE_BOUND_BLOCK_SIZE = NCollection_IncAllocator::THE_DEFAULT_BLOCK_SIZE * 1024; // 12 MB
+ // clang-format on
+ 
++  static constexpr size_t THE_ALLOC_ALIGNMENT = alignof(std::max_align_t);
++
++  inline size_t alignAllocSize(const size_t theSize)
++  {
++    return theSize == 0 ? THE_ALLOC_ALIGNMENT
++                        : ((theSize + (THE_ALLOC_ALIGNMENT - 1)) & ~(THE_ALLOC_ALIGNMENT - 1));
++  }
++
+ //=================================================================================================
+ 
+ NCollection_IncAllocator::IBlockSizeLevel computeLevel(const unsigned int theSize)
+@@ -91,6 +100,7 @@
+ 
+ void* NCollection_IncAllocator::AllocateOptimal(const size_t theSize)
+ {
++  const size_t anAlignedSize = alignAllocSize(theSize);
+   if (myMutex)
+   {
+     // Fast path: shared lock allows multiple threads to bump-allocate
+@@ -101,15 +111,15 @@
+       if (aBlock)
+       {
+         size_t anAvail = aBlock->AvailableSize.load(std::memory_order_relaxed);
+-        while (anAvail >= theSize)
++        while (anAvail >= anAlignedSize)
+         {
+           if (aBlock->AvailableSize.compare_exchange_weak(anAvail,
+-                                                          anAvail - theSize,
++                                                          anAvail - anAlignedSize,
+                                                           std::memory_order_acquire,
+                                                           std::memory_order_relaxed))
+           {
+             // Won the CAS - claim our disjoint portion of the block.
+-            char* aRes = aBlock->CurPointer.fetch_add(theSize, std::memory_order_relaxed);
++            char* aRes = aBlock->CurPointer.fetch_add(anAlignedSize, std::memory_order_relaxed);
+             return aRes;
+           }
+           // CAS failed (another thread allocated), anAvail updated - retry.
+@@ -119,21 +129,22 @@
+ 
+     // Slow path: exclusive lock for new block allocation and list reordering.
+     std::lock_guard<std::shared_mutex> aExclLock(*myMutex);
+-    return allocateSlow(theSize);
++    return allocateSlow(anAlignedSize);
+   }
+ 
+   // Non-thread-safe path: no synchronization overhead at all.
+-  return allocateSlow(theSize);
++  return allocateSlow(anAlignedSize);
+ }
+ 
+ //=================================================================================================
+ 
+ void* NCollection_IncAllocator::allocateSlow(const size_t theSize)
+ {
+-  IBlock* aBlock = nullptr;
++  const size_t anAlignedSize = alignAllocSize(theSize);
++  IBlock*      aBlock        = nullptr;
+   // Use existing head block if it has enough space.
+   if (myAllocationHeap
+-      && myAllocationHeap->AvailableSize.load(std::memory_order_relaxed) >= theSize)
++      && myAllocationHeap->AvailableSize.load(std::memory_order_relaxed) >= anAlignedSize)
+   {
+     aBlock = myAllocationHeap;
+   }
+@@ -143,9 +154,9 @@
+     {
+       increaseBlockSize();
+     }
+-    if (myBlockSize < theSize)
++    if (myBlockSize < anAlignedSize)
+     {
+-      myBlockSize = static_cast<unsigned>(theSize);
++      myBlockSize = static_cast<unsigned>(anAlignedSize);
+     }
+     void* aBufferBlock       = Standard::AllocateOptimal(myBlockSize + sizeof(IBlock));
+     aBlock                   = new (aBufferBlock) IBlock(aBufferBlock, myBlockSize);
+@@ -157,9 +168,9 @@
+   // Bump allocate within the selected block.
+   const size_t anAvail = aBlock->AvailableSize.load(std::memory_order_relaxed);
+   void*        aRes    = aBlock->CurPointer.load(std::memory_order_relaxed);
+-  aBlock->CurPointer.store(static_cast<char*>(aRes) + theSize, std::memory_order_relaxed);
+-  aBlock->AvailableSize.store(anAvail - theSize, std::memory_order_relaxed);
+-  if (anAvail - theSize < 16)
++  aBlock->CurPointer.store(static_cast<char*>(aRes) + anAlignedSize, std::memory_order_relaxed);
++  aBlock->AvailableSize.store(anAvail - anAlignedSize, std::memory_order_relaxed);
++  if (anAvail - anAlignedSize < 16)
+   {
+     myAllocationHeap  = aBlock->NextBlock;
+     aBlock->NextBlock = myUsedHeap;
