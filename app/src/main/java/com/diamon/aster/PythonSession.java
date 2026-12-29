@@ -189,8 +189,12 @@ final class PythonSession implements Closeable {
             env.put("MFRONT_BIN", new File(libs, "libmfront_bin.so").getPath());
             env.put("DRAWEXE_BIN", new File(libs, "libDRAWEXE_bin.so").getPath());
             env.put("TCL_LIBRARY", new File(asterDir, "lib/tcl8.6").getPath());
-            env.put("CASROOT", new File(asterDir, "share/opencascade").getPath());
-            String drawRes = new File(asterDir, "share/opencascade/resources/DrawResources").getPath();
+            File casRoot = new File(asterDir, "share/opencascade");
+            env.put("CASROOT", casRoot.getPath());
+            env.put("CSF_OCCTResourcePath", new File(casRoot, "resources").getPath());
+            String drawRes = new File(casRoot, "resources/DrawResources").getPath();
+            env.put("DRAWHOME", drawRes);
+            env.put("DRAWDEFAULT", new File(drawRes, "DrawDefault").getPath());
             env.put("CSF_DrawPluginDefaults", drawRes);
             env.put("CSF_DrawDefaults", drawRes);
             int ompThreads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors()));

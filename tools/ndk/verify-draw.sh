@@ -61,6 +61,9 @@ EOF
 echo "=== [$abi] DRAWEXE -b headless (OCCT 8.0.2 sin Tk/X11) ==="
 env \
   CASROOT="$prefix/share/opencascade" \
+  CSF_OCCTResourcePath="$(dirname "$draw_res")" \
+  DRAWHOME="$draw_res" \
+  DRAWDEFAULT="$draw_res/DrawDefault" \
   CSF_DrawPluginDefaults="$draw_res" \
   CSF_DrawDefaults="$draw_res" \
   TCL_LIBRARY="$prefix/lib/tcl8.6" \
