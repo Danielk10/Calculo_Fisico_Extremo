@@ -20,6 +20,7 @@ cmake -S "$src/med" -B "$build/med" "${cmake_args[@]}" \
   -DCMAKE_C_FLAGS="$flags -O2 -I$prefix/include" \
   -DCMAKE_CXX_FLAGS="$flags -O2 -I$prefix/include" \
   -DCMAKE_SHARED_LINKER_FLAGS="$ldflags -L$prefix/lib" \
+  -DCMAKE_MODULE_LINKER_FLAGS="$ldflags -L$prefix/lib" \
   -DCMAKE_EXE_LINKER_FLAGS="$ldflags -L$prefix/lib" \
   -DMED_MEDINT_TYPE=int \
   -DHDF5_ROOT_DIR="$prefix" \
