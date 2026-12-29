@@ -74,7 +74,9 @@ EOS
 chmod +x "$atools/android-exec.sh" "$atools/android-python.sh" "$atools/python3.11-config"
 
 mfront_args=(--disable-mfront)
-if [[ -x "$work/host/tfel/bin/mfront" && -x "$build/tfel/tfel-config-android" && \
+tfel_cfg="$prefix/share/tfel-config-android"
+[[ -x "$tfel_cfg" ]] || tfel_cfg="$build/tfel/tfel-config-android"
+if [[ -x "$work/host/tfel/bin/mfront" && -x "$tfel_cfg" && \
       -s "$prefix/lib/libTFELSystem.so" && -s "$prefix/lib/libMFrontGenericInterface.so" ]]; then
   mkdir -p "$atools/tfelhome/bin"
   rm -f "$atools/tfelhome/bin/mfront"
@@ -84,7 +86,7 @@ export LD_LIBRARY_PATH="$work/host/tfel/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PAT
 exec "$work/host/tfel/bin/mfront" "\$@"
 EOS
   chmod +x "$atools/tfelhome/bin/mfront"
-  ln -sfn "$build/tfel/tfel-config-android" "$atools/tfelhome/bin/tfel-config"
+  ln -sfn "$tfel_cfg" "$atools/tfelhome/bin/tfel-config"
   ln -sfn "$prefix/lib" "$atools/tfelhome/lib"
   ln -sfn "$prefix/include" "$atools/tfelhome/include"
   export TFELHOME="$atools/tfelhome"

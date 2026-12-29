@@ -87,7 +87,8 @@ done
 test -x "$prefix/bin/mfront" || { echo "Falta $prefix/bin/mfront" >&2; exit 1; }
 
 # Wrapper de tfel-config ejecutable en el anfitrión que devuelve rutas y libs Android.
-cat > "$build/tfel/tfel-config-android" <<EOS
+mkdir -p "$prefix/share"
+cat > "$prefix/share/tfel-config-android" <<EOS
 #!/usr/bin/env bash
 set -eu
 out=()
@@ -108,8 +109,8 @@ done
 printf '%s\n' "\${out[*]}"
 EOS
 if [[ "$abi" == "armeabi-v7a" || "$abi" == "x86" ]]; then
-  sed -i 's/-DTFEL_ARCH64/-DTFEL_ARCH32/g' "$build/tfel/tfel-config-android"
+  sed -i 's/-DTFEL_ARCH64/-DTFEL_ARCH32/g' "$prefix/share/tfel-config-android"
 fi
-chmod +x "$build/tfel/tfel-config-android"
+chmod +x "$prefix/share/tfel-config-android"
 
 bash "$tools_dir/check-elf.sh" "$abi" "$prefix/lib"/libTFEL*.so "$prefix/lib/libAsterInterface.so" "$prefix/bin/mfront"
