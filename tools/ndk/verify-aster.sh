@@ -75,5 +75,5 @@ print("OMP 1 vs 4 threads agreement < 1e-12 OK")
 PY
 
 (cd "$testdir/metis_4" && bash "$tools_dir/run-android.sh" "$abi" "$prefix/bin/mdump" fort.80 NODALE FULL_INTERLACE 0 </dev/null 2>/dev/null) \
-  | grep -q 'MED V6\.0\.1'
+  | grep 'MED V6\.0\.1' >/dev/null
 echo "[$abi] mdump MED 6.0.1 output OK"

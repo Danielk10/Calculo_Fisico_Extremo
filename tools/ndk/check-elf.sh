@@ -43,6 +43,11 @@ for f in "$@"; do
     printf '%s\n' "$dyn" | grep NEEDED >&2
     fail=1
   fi
+  if "$bin/llvm-nm" -D --undefined-only "$f" 2>/dev/null | grep -E ' U _ZGV' >/dev/null; then
+    echo "ERROR símbolo glibc libmvec (_ZGV*) no soportado en Android Bionic en $f:" >&2
+    "$bin/llvm-nm" -D --undefined-only "$f" 2>/dev/null | grep -E ' U _ZGV' >&2
+    fail=1
+  fi
 done
 if (( fail != 0 )); then exit 1; fi
 echo "OK ELF ($abi): $# archivo(s) verificados"

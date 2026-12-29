@@ -7,11 +7,11 @@ fcdir="$build/gnu"
 compiler="$work/host/gcc16/usr/bin/$gnu-gfortran-16"
 test -x "$compiler" || { echo "Falta $compiler" >&2; exit 1; }
 case "$abi" in
-    arm64-v8a)   fopts="-ffixed-x18 -mno-outline-atomics" ;;
-    armeabi-v7a) fopts="-march=armv7-a -mfpu=neon -mfloat-abi=softfp -mthumb" ;;
-    x86)         fopts="-march=i686 -msse3 -mfpmath=sse" ;;
-    x86_64)      fopts="-march=x86-64 -msse4.2 -mpopcnt" ;;
-    riscv64)     fopts="-march=rv64gc -mabi=lp64d" ;;
+    arm64-v8a)   fopts=(--sysroot="$toolchain/sysroot" -ffixed-x18 -mno-outline-atomics) ;;
+    armeabi-v7a) fopts=(--sysroot="$toolchain/sysroot" -march=armv7-a -mfpu=neon -mfloat-abi=softfp -mthumb) ;;
+    x86)         fopts=(--sysroot="$toolchain/sysroot" -march=i686 -msse3 -mfpmath=sse) ;;
+    x86_64)      fopts=(--sysroot="$toolchain/sysroot" -march=x86-64 -msse4.2 -mpopcnt) ;;
+    riscv64)     fopts=(--sysroot="$toolchain/sysroot" -march=rv64gc -mabi=lp64d) ;;
 esac
 mkdir -p "$fcdir"
 cat > "$fcdir/fix-base64.py" <<'PY'
@@ -86,7 +86,7 @@ fcdir="$fcdir"
 work="$work"
 cc="$CC"
 prefix="$prefix"
-fopts=($fopts)
+fopts=(${fopts[*]})
 
 # Modo compilación pura o consulta de versión/rutas.
 compile_only=0
