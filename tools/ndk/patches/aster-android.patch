@@ -24,7 +24,7 @@
      char **strings;
 --- a/bibc/utilitai/matfpe.c
 +++ b/bibc/utilitai/matfpe.c
-@@ -56,7 +56,7 @@
+@@ -59,7 +59,7 @@
      if ( compteur_fpe < 1 ) {
  #if defined ASTER_PLATFORM_MINGW
          _controlfp( _MCW_EM, _MCW_EM );
@@ -33,7 +33,7 @@
          fedisableexcept( ASTER_SIGFPE );
  #endif
          /* définition du handler : hanfpe appelle UTMFPE qui fait UTMESS('F') */
-@@ -66,7 +66,7 @@
+@@ -69,7 +69,7 @@
  #if defined ASTER_PLATFORM_MINGW
          _clearfp();
          _controlfp( _EM_UNDERFLOW | _EM_DENORMAL | _EM_INEXACT, _MCW_EM );
@@ -42,7 +42,7 @@
          feclearexcept( ASTER_SIGFPE );
          feenableexcept( ASTER_SIGFPE );
  #endif
-@@ -80,7 +80,7 @@
+@@ -83,7 +83,7 @@
  
  void aster_fe_invalid( const int enable ) {
  
@@ -90,7 +90,16 @@
      return 0;
 --- a/bibc/utilitai/hpalloc.c
 +++ b/bibc/utilitai/hpalloc.c
-@@ -39,13 +39,13 @@
+@@ -19,6 +19,8 @@
+ #include "aster.h"
+ 
+ #include <errno.h>
++#include <stdint.h>
++#include <stdlib.h>
+ 
+ #ifdef ASTER_PLATFORM_POSIX
+ #include <sys/mman.h>
+@@ -39,13 +41,23 @@
  void DEFPPPP( HPALLOC, hpalloc, void **addr, ASTERINTEGER *length, ASTERINTEGER *errcode,
                ASTERINTEGER *abrt ) {
      void abort();
@@ -102,13 +111,196 @@
          *errcode = -1;
      } else {
 -#ifdef ASTER_PLATFORM_LINUX
-+#if defined( ASTER_PLATFORM_LINUX ) && !defined( __ANDROID__ )
++#ifdef __ANDROID__
++        void *ptr = NULL;
++        if ( (uint64_t)( *length ) <= SIZE_MAX / sizeof( ASTERINTEGER ) ) {
++            size_t nbytes = (size_t)( *length ) * sizeof( ASTERINTEGER );
++            if ( posix_memalign( &ptr, sizeof( ASTERINTEGER ), nbytes ) != 0 ) {
++                ptr = NULL;
++            }
++        }
++        *(ASTERINTEGER *)addr = (ASTERINTEGER)(intptr_t)ptr;
++        if ( ptr == NULL )
++#elif defined( ASTER_PLATFORM_LINUX )
          ir = mallopt( M_MMAP_THRESHOLD, 0 );
          *addr = (void *)malloc( *length * sizeof( ASTERINTEGER ) );
          ir = mallopt( M_MMAP_THRESHOLD, 128 * 1024 );
+@@ -56,7 +68,7 @@
+ #endif
+         {
+             *errcode = -2;
+-        } else if ( *addr == NULL ) {
++        } else if ( *(ASTERINTEGER *)addr == 0 ) {
+             *errcode = -3;
+         } else {
+             *errcode = 0;
+--- a/bibc/utilitai/hpdeallc.c
++++ b/bibc/utilitai/hpdeallc.c
+@@ -18,8 +18,10 @@
+ 
+ #include "aster.h"
+ 
++#include <stdint.h>
++#include <stdlib.h>
++
+ void DEFPP( HPDEALLC, hpdeallc, void **addr, ASTERINTEGER *nbapp ) {
+-    void free( void * );
+-    free( *addr );
++    free( (void *)(intptr_t)( *(ASTERINTEGER *)addr ) );
+     *nbapp = *nbapp + 1;
+ }
+--- a/bibc/utilitai/envima.c
++++ b/bibc/utilitai/envima.c
+@@ -25,21 +25,21 @@
+ /* Définition des constantes */
+ 
+ /* undef entier et réel */
+-#ifdef ASTER_HAVE_64_BITS
+-static ASTERINTEGER ISUND = 0x7FFFFFFFFFFFFFFF;
++#if defined( ASTER_HAVE_64_BITS ) || ( ASTER_INT_SIZE == 8 )
++static ASTERINTEGER ISUND = 0x7FFFFFFFFFFFFFFFLL;
+ #else
+ static long ISUND = LONG_MAX;
+ #endif
+ 
+-#ifdef ASTER_HAVE_64_BITS
++#if defined( ASTER_HAVE_64_BITS ) || ( ASTER_INT_SIZE == 8 )
+ static int R8UND[2] = { 0x00000000, 0x7ff80000 };
+ #else
+ static long R8UND[2] = { 0x00000000, 0x7ff80000 };
+ #endif
+ 
+ /* entier max, réel max, réel min, précision en réel simple et double */
+-#if defined ASTER_HAVE_64_BITS && defined ASTER_PLATFORM_MINGW
+-static ASTERINTEGER ISMAX = 0x7FFFFFFFFFFFFFFF;
++#if ( defined ASTER_HAVE_64_BITS && defined ASTER_PLATFORM_MINGW ) || ( ASTER_INT_SIZE == 8 )
++static ASTERINTEGER ISMAX = 0x7FFFFFFFFFFFFFFFLL;
+ #else
+ static ASTERINTEGER ISMAX = LONG_MAX;
+ #endif
+--- a/bibc/include/aster_depend.h
++++ b/bibc/include/aster_depend.h
+@@ -79,7 +79,7 @@
+ /* end platforms type */
+ #endif
+ 
+-#ifdef ASTER_HAVE_64_BITS
++#if defined( ASTER_HAVE_64_BITS ) || ( ASTER_INT_SIZE == 8 )
+ #define INTEGER_NB_CHIFFRES_SIGNIFICATIFS 19
+ #define REAL_NB_CHIFFRES_SIGNIFICATIFS 16
+ #else
+--- a/bibc/include/aster_fort_jeveux.h
++++ b/bibc/include/aster_fort_jeveux.h
+@@ -124,7 +124,7 @@
+ #define CALL_GETCON( nomsd, iob, ishf, ilng, ctype, lcon, iaddr, nomob )                           \
+     CALLSPPPPPPS( GETCON, getcon, nomsd, iob, ishf, ilng, ctype, lcon, iaddr, nomob )
+ extern void DEFSPPPPPPS( GETCON, getcon, char *, STRING_SIZE, ASTERINTEGER *, ASTERINTEGER *,
+-                         ASTERINTEGER *, ASTERINTEGER *, ASTERINTEGER *, char **, char *,
++                         ASTERINTEGER *, ASTERINTEGER *, ASTERINTEGER *, ASTERINTEGER *, char *,
+                          STRING_SIZE );
+ 
+ #define CALL_TAILSD( nom, nomsd, val, nbval ) CALLSSPP( TAILSD, tailsd, nom, nomsd, val, nbval )
+--- a/bibc/supervis/aster_module.c
++++ b/bibc/supervis/aster_module.c
+@@ -1000,6 +1000,7 @@
+     ASTERINTEGER lng;
+     ASTERINTEGER ctype = 0;
+     int i, ksize = 0;
++    ASTERINTEGER iaddr_raw = 0;
+     char *iaddr;
+ 
+     if ( !PyArg_ParseTuple( args, "s|ii:getvectjev", &nomsd, &ishf, &ilng ) )
+@@ -1012,7 +1013,8 @@
+ 
+     try {
+         CALL_JEMARQ();
+-        CALL_GETCON( nomsd32, &iob, &shf, &lng, &ctype, &lcon, &iaddr, nomob );
++        CALL_GETCON( nomsd32, &iob, &shf, &lng, &ctype, &lcon, &iaddr_raw, nomob );
++        iaddr = (char *)(intptr_t)iaddr_raw;
+         FreeStr( nomsd32 );
+         FreeStr( nomob );
+         if ( ctype < 0 ) {
+@@ -1110,6 +1112,7 @@
+     ASTERINTEGER ctype = 0;
+     ASTERINTEGER *val, nbval;
+     int i, ksize = 0;
++    ASTERINTEGER iaddr_raw = 0;
+     char *iaddr;
+ 
+     if ( !PyArg_ParseTuple( args, "s:getcolljev", &nomsd ) )
+@@ -1133,7 +1136,8 @@
+         for ( j = 1; j < iob + 1; j++ ) {
+             ishf = 0;
+             ilng = 0;
+-            CALL_GETCON( nomsd32, &j, &ishf, &ilng, &ctype, &lcon, &iaddr, nomob );
++            CALL_GETCON( nomsd32, &j, &ishf, &ilng, &ctype, &lcon, &iaddr_raw, nomob );
++            iaddr = (char *)(intptr_t)iaddr_raw;
+             if ( nomob[0] == ' ' ) {
+                 key = PyLong_FromLong( (long)j );
+             } else {
+--- a/bibcxx/DataFields/MeshCoordinatesField.h
++++ b/bibcxx/DataFields/MeshCoordinatesField.h
+@@ -199,7 +199,7 @@
+      * @brief Get _valuesList as NumPy array
+      */
+     py::object toNumpy() {
+-        npy_intp dims[2] = { _valuesList->size() / 3, 3 };
++        npy_intp dims[2] = { static_cast< npy_intp >( _valuesList->size() / 3 ), 3 };
+         PyObject *values = PyArray_SimpleNewFromData( 2, dims, npy_type< JeveuxVectorReal >::value,
+                                                       _valuesList->getDataPtr() );
+         AS_ASSERT( values != NULL );
+--- a/bibcxx/DataFields/SimpleFieldOnCells.h
++++ b/bibcxx/DataFields/SimpleFieldOnCells.h
+@@ -561,14 +561,16 @@
+ 
+         PyObject *resu_tuple = PyTuple_New( 3 );
+ 
+-        npy_intp dims[2] = { _values->size() / this->getNumberOfComponents(),
+-                             this->getNumberOfComponents() };
+-        npy_intp dim1[1] = { _size->size() };
++        npy_intp dims[2] = {
++            static_cast< npy_intp >( _values->size() / this->getNumberOfComponents() ),
++            static_cast< npy_intp >( this->getNumberOfComponents() )
++        };
++        npy_intp dim1[1] = { static_cast< npy_intp >( _size->size() ) };
+ 
+         PyObject *values = PyArray_SimpleNewFromData( 2, dims, npy_type< ValueType >::value,
+                                                       _values->getDataPtr() );
+         PyObject *mask = PyArray_SimpleNewFromData( 2, dims, NPY_BOOL, _allocated->getDataPtr() );
+-        PyObject *size = PyArray_SimpleNewFromData( 1, dim1, NPY_LONG, _size->getDataPtr() );
++        PyObject *size = PyArray_SimpleNewFromData( 1, dim1, NPY_INT64, _size->getDataPtr() );
+         AS_ASSERT( values != NULL );
+         AS_ASSERT( mask != NULL );
+         AS_ASSERT( size != NULL );
+--- a/bibcxx/DataFields/SimpleFieldOnNodes.h
++++ b/bibcxx/DataFields/SimpleFieldOnNodes.h
+@@ -292,8 +292,10 @@
+ 
+         PyObject *resu_tuple = PyTuple_New( 2 );
+ 
+-        npy_intp dims[2] = { _values->size() / this->getNumberOfComponents(),
+-                             this->getNumberOfComponents() };
++        npy_intp dims[2] = {
++            static_cast< npy_intp >( _values->size() / this->getNumberOfComponents() ),
++            static_cast< npy_intp >( this->getNumberOfComponents() )
++        };
+ 
+         PyObject *values = PyArray_SimpleNewFromData( 2, dims, npy_type< ValueType >::value,
+                                                       _values->getDataPtr() );
+--- a/bibcxx/IOManager/MedVector.h
++++ b/bibcxx/IOManager/MedVector.h
+@@ -134,7 +134,7 @@
+      * @return numpy array
+      */
+     py::object getValues() const {
+-        npy_intp dims[1] = { (long int)_vector.size() };
++        npy_intp dims[1] = { static_cast< npy_intp >( _vector.size() ) };
+ 
+         PyObject *values =
+             PyArray_SimpleNewFromData( 1, dims, npy_type< double >::value, (void *)&_vector[0] );
 --- a/bibcxx/wscript
 +++ b/bibcxx/wscript
-@@ -88,7 +88,10 @@
+@@ -90,7 +90,10 @@
  @Configure.conf
  def check_bibcxx_depends(self):
      """check dependencies of bibcxx"""
@@ -120,6 +312,17 @@
      if self.env.CC_NAME.lower() == "gcc" and int(self.env.CC_VERSION[0] or 0) < 9:
          self.check_cxx(uselib_store="CXX", lib="stdc++fs")
  
+--- a/bibfor/wscript
++++ b/bibfor/wscript
+@@ -91,7 +91,7 @@
+     self.check_fortran_compiler_options("-fPIC")
+     self.check_fortran_compiler_options(self.get_lto_options())
+     if "gfortran" in self.env.FC_NAME.lower():
+-        if "64" in self.env.DEST_CPU:
++        if "64" in self.env.DEST_CPU or __import__("os").environ.get("ASTER_ANDROID_DEST_CPU"):
+             self.check_fortran_compiler_options("-fdefault-integer-8", dest="FCFLAGS_INT64")
+             self.check_fortran_compiler_options(
+                 ["-fdefault-real-8", "-fdefault-double-8"], dest="FCFLAGS_INT64"
 --- a/waftools/parallel.py
 +++ b/waftools/parallel.py
 @@ -201,11 +201,19 @@
@@ -149,7 +352,7 @@
              self.fatal("Could not set OpenMP")
 --- a/waftools/ext_aster.py
 +++ b/waftools/ext_aster.py
-@@ -80,8 +80,29 @@
+@@ -84,8 +84,29 @@
  run_process_native = Utils.run_process
  
  
@@ -181,7 +384,7 @@
          prog = cmd[0] if not shell else cmd.split()[0]
 --- a/mfront/wscript
 +++ b/mfront/wscript
-@@ -234,6 +234,9 @@
+@@ -214,6 +214,9 @@
  @Configure.conf
  def check_cxx11_abi(self):
      import ctypes
@@ -215,7 +418,7 @@
  top = "."
  out = "build"
  install_suffix = os.environ.get("WAF_DEFAULT_VARIANT") or os.environ.get("WAF_SUFFIX", "mpi")
-@@ -475,6 +483,8 @@
+@@ -473,6 +481,8 @@
  @Configure.conf
  def check_platform(self):
      self.start_msg("Getting platform")
@@ -226,7 +429,7 @@
      if os_name == "cygwin":
 --- a/catalo/wscript
 +++ b/catalo/wscript
-@@ -151,7 +151,7 @@
+@@ -153,7 +153,7 @@
  
          # memory value (not allocated, just a limit)
          memlim = 4096 + int(float(self.env["addmem"]))
