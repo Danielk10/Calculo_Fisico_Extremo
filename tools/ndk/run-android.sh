@@ -19,7 +19,15 @@ fi
 runtime="${RUNTIME_LIBS:-$prefix/lib}"
 pypath="${RUNTIME_PYTHONPATH:-$src/python/Lib:$prefix/lib}"
 mkdir -p "$build/tmp"
-exec timeout "${TIMEOUT:-90}" "$qemu" -L "$root" \
+prefix_cmd=()
+if [[ "$abi" == x86 || "$abi" == armeabi-v7a ]] && (( $$ > 32768 )); then
+  # Bionic API 24 de 32 bits almacena TID en 16 bits en mutex internos; un PID > 65535
+  # del anfitrión bloquea el arranque bajo qemu-user si no se usa un PID namespace limpio.
+  if unshare -Urpf --mount-proc true 2>/dev/null; then
+    prefix_cmd=(unshare -Urpf --mount-proc)
+  fi
+fi
+exec timeout "${TIMEOUT:-90}" "${prefix_cmd[@]}" "$qemu" -L "$root" \
   -E ANDROID_DATA=/data -E ANDROID_ROOT=/system -E HOME="$build/tmp" -E TMPDIR="$build/tmp" \
   -E LD_LIBRARY_PATH="$runtime:/system/lib$bits" -E PYTHONHOME="$prefix" \
   -E PYTHONDONTWRITEBYTECODE=1 -E PYTHONNOUSERSITE=1 -E PYTHONPATH="$pypath" "$@"
