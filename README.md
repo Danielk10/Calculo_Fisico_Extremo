@@ -82,3 +82,13 @@ La ubicación por defecto es `~/.local/share/android-cae/aster`. Con una imagen 
 Para comprobar los componentes por ABI en una máquina limpia, el flujo de GitHub Actions `Bibliotecas Android` usa una matriz independiente de cinco trabajos. Se ejecuta en `main` cuando cambia el propio archivo del flujo. Las etapas de cálculo y CAD se verifican por separado. Se conservan en caché los prefijos completos de compilaciones satisfactorias. No se generan publicaciones ni se emplean credenciales de firma. La caché no sustituye la copia local.
 
 En Linux se pueden reproducir las etapas con `bash tools/ndk/build-native.sh arm64-v8a` después de ejecutar `prepare.sh`. Para acotar el trabajo se pueden especificar etapas en orden, por ejemplo `bash tools/ndk/build-native.sh x86 gomp check-fortran`. Los registros se guardan en `$CAE_BUILD_ROOT/logs`.
+
+## Caché privada de prefijos base (sin recompilar tras reinicios)
+
+Para evitar recompilar toda la pila compartida (`libgfortran`, `libgomp`, Python `3.11.18`, NumPy, OpenBLAS, HDF5, MED, METIS, SCOTCH, MUMPS, OCCT `8.0.2` + `DRAWEXE -b`, Gmsh `5.0.0`, Tcl `8.6.19`, Eigen `3.4.1`) cuando se limpia `/tmp`, los prefijos completos (`include/`, `lib/`, `bin/`, `share/`) y herramientas de host/Bionic se guardan y restauran desde el repositorio privado `Danielk10/cae-android-ndk-cache` (`ndk30-base-v1`):
+
+```bash
+export CAE_BUILD_ROOT=/tmp/cae-android
+bash tools/ndk/cache.sh restore-all          # restaura host/bionic y las ABI disponibles
+bash tools/ndk/cache.sh save-prefix arm64-v8a # guarda prefijo base actualizado con SHA-256
+```
