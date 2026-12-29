@@ -1,0 +1,68 @@
+plugins {
+    id 'com.android.application'
+}
+
+def outBase = providers.environmentVariable('ASTER_GRADLE_BUILD_DIR')
+    .orElse('/tmp/cae-android-build/aster').get()
+project.layout.buildDirectory.set(file("${outBase}/app"))
+
+def nativeAbis = providers.gradleProperty('abis')
+    .orElse('arm64-v8a').get().split(',').collect { it.trim() }.findAll { !it.isEmpty() }
+def runtimeFile = new File("${outBase}/app/generated/runtime")
+
+android {
+    namespace 'com.diamon.aster'
+    compileSdk {
+        version = release(37)
+    }
+    buildToolsVersion = '37.0.0'
+    ndkVersion '30.0.16248370'
+
+    defaultConfig {
+        applicationId 'com.diamon.aster'
+        minSdk 24
+        targetSdk 37
+        versionCode 1
+        versionName '1.0.0'
+        ndk {
+            abiFilters.addAll(nativeAbis)
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    sourceSets.main {
+        jniLibs.srcDir(new File(runtimeFile, 'jniLibs'))
+        assets.srcDir(new File(runtimeFile, 'assets'))
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            // Los binarios ya salen depurados con llvm-strip en package-aster.py;
+            // evitar re-procesado innecesario en ejecutables renombrados.
+            keepDebugSymbols += ['**/lib*_bin.so']
+        }
+    }
+
+    lint {
+        abortOnError = true
+        checkReleaseBuilds = true
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
+
+def skipRuntime = providers.gradleProperty('skipRuntime').orElse('false').get().toBoolean()
+if (!skipRuntime) {
+    def collectRuntime = tasks.register('collectRuntime', Exec) {
+        workingDir rootDir
+        commandLine(['python3', 'tools/ndk/package-aster.py', runtimeFile.absolutePath] + nativeAbis)
+    }
+    tasks.named('preBuild').configure { dependsOn(collectRuntime) }
+}

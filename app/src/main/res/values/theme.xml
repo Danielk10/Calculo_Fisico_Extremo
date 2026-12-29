@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Aster FEA Studio</string>
+    <string name="btn_view">View</string>
+    <string name="btn_demo">Demo</string>
+    <string name="btn_restart">Restart</string>
+    <color name="ink">#091826</color>
+    <style name="Theme.Aster" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#4DE4CD</item>
+        <item name="android:navigationBarColor">@color/ink</item>
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+</resources>

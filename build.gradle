@@ -1,0 +1,7 @@
+plugins {
+    id 'com.android.application' version '9.5.1' apply false
+}
+
+def outBase = providers.environmentVariable('ASTER_GRADLE_BUILD_DIR')
+    .orElse('/tmp/cae-android-build/aster').get()
+layout.buildDirectory.set(file("${outBase}/root-build"))
