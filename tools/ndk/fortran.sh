@@ -14,24 +14,60 @@ case "$abi" in
     riscv64)     fopts=(--sysroot="$toolchain/sysroot" -march=rv64gc -mabi=lp64d) ;;
 esac
 mkdir -p "$fcdir"
-cat > "$fcdir/fix-base64.py" <<'PY'
+cat > "$fcdir/fix-asm.py" <<'PY'
 import base64
 import re
 import sys
 
-pat = re.compile(r'^([ \t]*)\.base64[ \t]+(.+)$')
+pat_b64 = re.compile(r'^([ \t]*)\.base64[ \t]+(.+)$')
 str_pat = re.compile(r'"([^"]*)"')
+pat_vmov = re.compile(
+    r'^([ \t]*)vmov\.i(16|32)([ \t]+[qd][0-9]+,[ \t]*)#(-?(?:0x[0-9a-fA-F]+|[0-9]+))(.*)$'
+)
+
+
+def is_vmov32(v):
+    return (
+        (v & ~0xFF) == 0
+        or (v & ~0xFF00) == 0
+        or (v & ~0xFF0000) == 0
+        or (v & ~0xFF000000) == 0
+        or (v & ~0xFF00) == 0xFF
+        or (v & ~0xFF0000) == 0xFFFF
+    )
+
+
+def is_vmov16(v):
+    return (v & ~0xFF) == 0 or (v & ~0xFF00) == 0
+
+
 with open(sys.argv[1], 'r', encoding='utf-8', errors='surrogateescape') as fi, \
      open(sys.argv[2], 'w', encoding='utf-8', errors='surrogateescape') as fo:
     for line in fi:
-        m = pat.match(line)
+        m = pat_b64.match(line)
         if m:
             indent, rest = m.group(1), m.group(2)
             raw = b''.join(base64.b64decode(s) for s in str_pat.findall(rest))
             for i in range(0, len(raw), 16):
                 fo.write(indent + '.byte ' + ','.join(f'0x{b:02x}' for b in raw[i:i + 16]) + '\n')
-        else:
-            fo.write(line)
+            continue
+        mv = pat_vmov.match(line)
+        if mv:
+            indent, bits, mid, imm_s, tail = mv.groups()
+            val = int(imm_s, 0)
+            if bits == '32':
+                u = val & 0xFFFFFFFF
+                inv = (~u) & 0xFFFFFFFF
+                if not is_vmov32(u) and is_vmov32(inv):
+                    fo.write(f'{indent}vmvn.i32{mid}#{inv}{tail}\n')
+                    continue
+            else:
+                u = val & 0xFFFF
+                inv = (~u) & 0xFFFF
+                if not is_vmov16(u) and is_vmov16(inv):
+                    fo.write(f'{indent}vmvn.i16{mid}#{inv}{tail}\n')
+                    continue
+        fo.write(line)
 PY
 cat > "$fcdir/as" <<EOS
 #!/usr/bin/env bash
@@ -49,21 +85,21 @@ while ((\$#)); do
      in_s="\$tmpdir/stdin_\${idx}.s"
      idx=\$((idx + 1))
      cat > "\$in_s"
-     if grep -q '\.base64[[:space:]]' "\$in_s"; then
+     if grep -qE '\.base64[[:space:]]|vmov\.i(16|32)[[:space:]]' "\$in_s"; then
        out_s="\$tmpdir/stdin_\${idx}.s"
        idx=\$((idx + 1))
-       python3 "$fcdir/fix-base64.py" "\$in_s" "\$out_s"
+       python3 "$fcdir/fix-asm.py" "\$in_s" "\$out_s"
        args+=("\$out_s")
      else
        args+=("\$in_s")
      fi
      ;;
    *.s|*.S)
-     if [[ -f "\$1" ]] && grep -q '\.base64[[:space:]]' "\$1"; then
+     if [[ -f "\$1" ]] && grep -qE '\.base64[[:space:]]|vmov\.i(16|32)[[:space:]]' "\$1"; then
        [[ -z "\$tmpdir" ]] && tmpdir="\$(mktemp -d)"
        out_s="\$tmpdir/fix_\${idx}.s"
        idx=\$((idx + 1))
-       python3 "$fcdir/fix-base64.py" "\$1" "\$out_s"
+       python3 "$fcdir/fix-asm.py" "\$1" "\$out_s"
        args+=("\$out_s")
      else
        args+=("\$1")
