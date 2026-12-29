@@ -53,6 +53,21 @@ cmake --install "$build/gmsh"
 test -s "$prefix/lib/libgmsh.so"
 test -s "$prefix/include/gmsh.h"
 test -x "$prefix/bin/gmsh"
+if [[ -f "$prefix/lib/gmsh.py" ]]; then
+  python3 - "$prefix/lib/gmsh.py" <<'PY'
+import sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+txt = txt.replace('libname = "libgmsh.so.5.0"', 'libname = "libgmsh.so"')
+anchor = "possible_libpaths = ["
+extra = '([os.path.join(os.environ["ANDROID_NATIVE_LIB_DIR"], libname)] if os.environ.get("ANDROID_NATIVE_LIB_DIR") else []) + ['
+if "ANDROID_NATIVE_LIB_DIR" not in txt and anchor in txt:
+    txt = txt.replace(anchor, "possible_libpaths = " + extra, 1)
+open(p, "w", encoding="utf-8").write(txt)
+PY
+  mkdir -p "$prefix/lib/python3.11/site-packages"
+  install -m 644 "$prefix/lib/gmsh.py" "$prefix/lib/python3.11/site-packages/gmsh.py"
+fi
 if "$bin/llvm-nm" -D --undefined-only "$prefix/lib/libgmsh.so" | grep -qE '__muldc3|__mulsc3'; then
   echo "libgmsh.so dejó __muldc3/__mulsc3 sin resolver" >&2; exit 1
 fi

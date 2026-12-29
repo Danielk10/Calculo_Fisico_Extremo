@@ -13,3 +13,4 @@ scotch.tar.gz scotch 8ef4719d6a3356e9c4ca7fefd7e2ac40deb69779a5c116f44da75d13b3d
 mumps.tgz mumps 84a47f7c4231b9efdf4d4f631a2cae2bdd9adeaabc088261d15af040143ed112 https://mumps-solver.org/MUMPS_5.7.3.tar.gz
 tfel.tgz tfel a49f3f2116cbb69c9765a14ebacabf9ce04b51c5d9c7aa4370ea5a6160c95267 https://github.com/thelfer/tfel/archive/refs/tags/TFEL-4.2.6.tar.gz
 mgis.tgz mgis 35ec2306ea26d988e66cf87ab8b8a2057957dd875a740c8819a48814dbf6b2b2 https://github.com/thelfer/MFrontGenericInterfaceSupport/archive/refs/tags/MFrontGenericInterfaceSupport-2.2.3.tar.gz
+tcl.tgz tcl 67939fea0738c3bf4945ef40f044fbc587bd31fa26e724aa4c4efbf4673625b1 https://codeload.github.com/tcltk/tcl/tar.gz/refs/tags/core-8-6-19

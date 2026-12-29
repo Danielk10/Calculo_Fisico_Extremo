@@ -1,0 +1,13 @@
+diff -ruN a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt	2026-12-29 10:41:39.733782152 +0000
++++ b/CMakeLists.txt	2026-12-29 10:41:39.734543177 +0000
+@@ -427,8 +427,7 @@
+ endforeach()
+ 
+ if (ANDROID AND BUILD_MODULE_Draw)
+-  message (STATUS "Info. Draw module is turned off due to it is not supported on Android")
+-  set (BUILD_MODULE_Draw OFF CACHE BOOL "${BUILD_MODULE_Draw_DESCR}" FORCE)
++  message (STATUS "Info. Draw module is enabled headless on Android (Tcl only, USE_TK=OFF)")
+ endif()
+ if ("${CMAKE_SYSTEM_NAME}" STREQUAL "WindowsStore" AND BUILD_MODULE_Draw)
+   message (STATUS "Info. Draw module is turned off due to it is not supported on UWP")

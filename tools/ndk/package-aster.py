@@ -32,7 +32,10 @@ ROOT = Path(os.environ.get("CAE_BUILD_ROOT", f"/tmp/cae-android-{os.getuid()}"))
 SDK = Path(os.environ.get("ANDROID_SDK_ROOT", "/tmp/android-sdk"))
 NDK = Path(os.environ.get("ANDROID_NDK_HOME", SDK / "ndk/30.0.16248370"))
 BIN = NDK / "toolchains/llvm/prebuilt/linux-x86_64/bin"
-SYSTEM_LIBS = {"libc.so", "libm.so", "libz.so", "liblog.so", "libdl.so", "libandroid.so"}
+SYSTEM_LIBS = {
+    "libc.so", "libm.so", "libz.so", "liblog.so", "libdl.so", "libandroid.so",
+    "libEGL.so", "libGLESv2.so", "libGLESv3.so",
+}
 
 SITECUSTOMIZE_PY = r'''"""Bootstrap de extensiones nativas Android desde nativeLibraryDir (W^X)."""
 import importlib.abc
@@ -129,6 +132,11 @@ def check_elf(file: Path, abi: str, available_libs: set, executable: bool = Fals
             "libstdc++.so",
             "libgcc_s.so",
             "libc.so.6",
+            "libtk8.6.so",
+            "libX11.so",
+            "libxcb.so",
+            "libXft.so",
+            "libfontconfig.so",
         }:
             raise ValueError(f"Dependencia prohibida {dep} en {file}")
     missing = needs - SYSTEM_LIBS - available_libs
@@ -238,6 +246,33 @@ def add_aster_data(dest_assets: Path, ref_abi: str):
                         path.read_bytes(),
                         zipfile.ZIP_DEFLATED,
                     )
+        # Tcl 8.6 (init.tcl), OCCT DrawResources (DrawPlugin) y gmsh.py para DRAWEXE -b / import gmsh
+        tcl_dir = prefix / "lib/tcl8.6"
+        if (tcl_dir / "init.tcl").is_file():
+            for path in sorted(tcl_dir.rglob("*")):
+                if path.is_symlink() or not path.is_file() or is_elf(path):
+                    continue
+                rel = path.relative_to(tcl_dir)
+                if "tzdata" in rel.parts or "msgs" in rel.parts:
+                    continue
+                out.write(path, arcname=f"lib/tcl8.6/{rel.as_posix()}")
+        for draw_res in (
+            prefix / "share/opencascade/resources/DrawResources",
+            prefix / "share/opencascade/src/DrawResources",
+            prefix / "src/DrawResources",
+        ):
+            if (draw_res / "DrawPlugin").is_file():
+                for path in sorted(draw_res.rglob("*")):
+                    if path.is_symlink() or not path.is_file() or is_elf(path):
+                        continue
+                    rel = path.relative_to(draw_res)
+                    out.write(path, arcname=f"share/opencascade/resources/DrawResources/{rel.as_posix()}")
+                break
+        gmsh_py = sp / "gmsh.py"
+        if not gmsh_py.is_file():
+            gmsh_py = prefix / "lib/gmsh.py"
+        if gmsh_py.is_file():
+            out.writestr(zipfile.ZipInfo("site-packages/gmsh.py"), gmsh_py.read_bytes(), zipfile.ZIP_DEFLATED)
         if share_dir.is_dir():
             for path in sorted(share_dir.rglob("*")):
                 if path.is_symlink() or not path.is_file():
@@ -280,6 +315,8 @@ def stage_abi(dest: Path, abi: str):
         (prefix / "bin/gmsh", "libgmsh_bin.so"),
         (prefix / "bin/mdump" if (prefix / "bin/mdump").is_file() else prefix / "bin/mdump4", "libmdump_bin.so"),
         (prefix / "bin/mfront", "libmfront_bin.so"),
+        (prefix / "bin/DRAWEXE", "libDRAWEXE_bin.so"),
+        (prefix / "bin/tclsh8.6", "libtclsh_bin.so"),
     ]
     executables = set()
     for src, name in exec_map:
@@ -288,10 +325,12 @@ def stage_abi(dest: Path, abi: str):
         strip_copy(src, native / name, executable=True, strip=True)
         executables.add(name)
 
-    # 2. Bibliotecas compartidas de lib/ y lib/aster/
+    # 2. Bibliotecas compartidas de lib/ y lib/aster/ (excluyendo cualquier binario OpenSees)
     for libdir in (prefix / "lib", aster_lib):
         for path in sorted(libdir.iterdir()):
             if path.is_symlink() or not path.is_file() or path.suffix != ".so":
+                continue
+            if "opensees" in path.name.lower():
                 continue
             if not is_elf(path):
                 continue

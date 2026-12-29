@@ -2,11 +2,11 @@
 source "$(dirname "$0")/android.sh" "$1"
 shift
 if (( $# == 0 )); then
-  set -- gomp check-fortran libgfortran check-runtime python hdf5 openblas occt metis scotch mumps numpy med tfel mgis gmsh aster
+  set -- gomp check-fortran libgfortran check-runtime python hdf5 openblas tcl occt metis scotch mumps numpy med tfel mgis gmsh aster
 fi
 failed=0
 for task in "$@"; do
-    case "$task" in gomp|check-fortran|libgfortran|check-runtime|python|hdf5|openblas|occt|metis|scotch|mumps|numpy|med|tfel|mgis|gmsh|aster) ;; *) exit 2 ;; esac
+    case "$task" in gomp|check-fortran|libgfortran|check-runtime|python|hdf5|openblas|tcl|occt|metis|scotch|mumps|numpy|med|tfel|mgis|gmsh|aster) ;; *) exit 2 ;; esac
     log="$work/logs/$task-$abi.log"
     echo "[$abi] $task"
     if bash "$tools_dir/$task.sh" "$abi" >"$log" 2>&1; then
