@@ -148,7 +148,7 @@ case "$cmd" in
           -o -path "$abi/include/MGIS*" -o -path "$abi/include/MGIS*/*" \
           -o -name 'libTFEL*' -o -name 'libMFront*' -o -name 'libMTest*' \
           -o -name 'libMFM*' -o -name 'libMTestFileGenerator*' \
-          -o -name 'libMGIS*' -o -name 'libAster*' -o -name 'libbib*' \
+          -o -name 'libMGIS*' -o -name 'libCyrano*' -o -name 'libAster*' -o -name 'libbib*' \
           -o -name 'mfront*' -o -name 'mtest*' -o -name 'tfel*' \
         \) ! -path '*/__pycache__*' ! -name '*[Oo]pen[Ss]ees*' -print | sort -u
       else
