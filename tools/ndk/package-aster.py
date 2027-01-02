@@ -166,8 +166,10 @@ def sanitize_text(text: str) -> str:
 def add_stdlib(dest_assets: Path):
     lib = ROOT / "src/python/Lib"
     if not (lib / "encodings/utf_8.py").is_file():
-        raise FileNotFoundError(f"Falta el árbol de fuentes de CPython en {lib}")
-    skip = {"test", "tests", "idlelib", "turtledemo", "ensurepip", "tkinter", "__pycache__"}
+        lib = ROOT / "host/py311/lib/python3.11"
+    if not (lib / "encodings/utf_8.py").is_file():
+        raise FileNotFoundError(f"Falta la biblioteca estándar de CPython en {lib}")
+    skip = {"test", "tests", "idlelib", "turtledemo", "ensurepip", "tkinter", "__pycache__", "site-packages", "lib-dynload"}
     with zipfile.ZipFile(dest_assets / "python311.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=6) as out:
         for path in sorted(lib.rglob("*.py")):
             rel = path.relative_to(lib)

@@ -42,9 +42,8 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            // Los binarios ya salen depurados con llvm-strip en package-aster.py;
-            // evitar re-procesado innecesario en ejecutables renombrados.
-            keepDebugSymbols += ['**/lib*_bin.so']
+            // Todos los ELF ya salen depurados y auditados (16 KiB) en package-aster.py
+            keepDebugSymbols += ['**/*.so']
         }
     }
 

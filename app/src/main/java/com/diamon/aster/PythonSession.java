@@ -197,6 +197,11 @@ final class PythonSession implements Closeable {
             env.put("DRAWDEFAULT", new File(drawRes, "DrawDefault").getPath());
             env.put("CSF_DrawPluginDefaults", drawRes);
             env.put("CSF_DrawDefaults", drawRes);
+            File vtkProj = new File(asterDir, "share/vtk-9.7/proj");
+            if (vtkProj.isDirectory()) {
+                env.put("PROJ_DATA", vtkProj.getPath());
+                env.put("PROJ_LIB", vtkProj.getPath());
+            }
             int ompThreads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors()));
             env.put("OMP_NUM_THREADS", Integer.toString(ompThreads));
             env.put("OPENBLAS_NUM_THREADS", "1");
