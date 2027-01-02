@@ -32,8 +32,10 @@ for abi in "${abis[@]}"; do
   ./gradlew --no-daemon -Pabis="$abi" :app:assembleDebug
   src_apk="$ASTER_GRADLE_BUILD_DIR/app/outputs/apk/debug/app-debug.apk"
   test -s "$src_apk"
+  "$ANDROID_SDK_ROOT/build-tools/37.0.0/zipalign" -c -P 16 4 "$src_apk"
   dst_apk="$out_dir/AsterFEAStudio-1.0.0-$abi.apk"
   cp -f "$src_apk" "$dst_apk"
+  (cd "$out_dir" && sha256sum "$(basename "$dst_apk")" > "$(basename "$dst_apk").sha256")
   python3 - "$dst_apk" "$abi" <<'PY'
 import struct, sys, zipfile
 

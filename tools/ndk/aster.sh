@@ -31,7 +31,9 @@ abuild="$build/aster"
 mkdir -p "$atools" "$abuild" "$build/tmp"
 
 rt_libs="$prefix/lib:$prefix/lib/aster:$prefix/lib64/aster:$abuild/release/bibfor:$abuild/release/bibc:$abuild/release/bibcxx:$abuild/release/libs:$abuild/release/mfront"
-py_path="$src/python/Lib:$prefix/lib:$prefix/lib/python3.11/site-packages:$prefix/lib/aster:$prefix/lib64/aster"
+py_stdlib="$src/python/Lib"
+[[ -f "$py_stdlib/encodings/utf_8.py" ]] || py_stdlib="$work/host/py311/lib/python3.11"
+py_path="$py_stdlib:$prefix/lib:$prefix/lib/python3.11/site-packages:$prefix/lib/aster:$prefix/lib64/aster"
 
 bits=64
 case "$abi" in armeabi-v7a|x86) bits= ;; esac
@@ -235,7 +237,7 @@ if [[ "\${1:-}" == */catalo/fort.1 ]]; then
   hp="$work/prefix/\$helper_abi"
   export TIMEOUT="\${TIMEOUT:-900}"
   export RUNTIME_LIBS="\$hp/lib:\$hp/lib/aster:\$hp/lib64/aster"
-  export RUNTIME_PYTHONPATH="$src/python/Lib:\$hp/lib:\$hp/lib/python3.11/site-packages:\$hp/lib/aster:\$hp/lib64/aster"
+  export RUNTIME_PYTHONPATH="$py_stdlib:\$hp/lib:\$hp/lib/python3.11/site-packages:\$hp/lib/aster:\$hp/lib64/aster"
   export OMP_NUM_THREADS=1
   export OPENBLAS_NUM_THREADS=1
   exec bash "$tools_dir/run-android.sh" "\$helper_abi" "\$hp/bin/python3.11" "\$@"

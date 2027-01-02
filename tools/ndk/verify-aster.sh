@@ -12,9 +12,21 @@ test -s "$aster_libdir/elem.1"
 test -x "$prefix/bin/gmsh"
 test -x "$prefix/bin/mdump"
 
+if [[ "$abi" == "riscv64" ]]; then
+  bash "$tools_dir/check-elf.sh" "$abi" \
+    "$aster_libdir/libaster.so" \
+    "$prefix/bin/gmsh" "$prefix/bin/mdump" "$prefix/bin/mfront" \
+    "$prefix/lib/libMFrontGenericInterface.so" "$prefix/lib"/libTFEL*.so
+  echo "[$abi] Auditoría estática ELF de Code_Aster 17.6.0 + TFEL/MGIS + elem.1 OK (sin system.img QEMU oficial)."
+  exit 0
+fi
+
+py_stdlib="$src/python/Lib"
+[[ -f "$py_stdlib/encodings/utf_8.py" ]] || py_stdlib="$work/host/py311/lib/python3.11"
+
 export TIMEOUT="${TIMEOUT:-300}"
 export RUNTIME_LIBS="$prefix/lib:$aster_libdir"
-export RUNTIME_PYTHONPATH="$src/python/Lib:$prefix/lib:$prefix/lib/python3.11/site-packages:$aster_libdir"
+export RUNTIME_PYTHONPATH="$py_stdlib:$prefix/lib:$prefix/lib/python3.11/site-packages:$aster_libdir"
 export ASTER_DATADIR="$prefix/share/aster"
 export ASTER_ELEMENTSDIR="$aster_libdir"
 export OPENBLAS_NUM_THREADS=1

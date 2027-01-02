@@ -17,7 +17,9 @@ if "$READELF" -lW "$1" | grep -q INTERP; then
     test -e "$root/system/bin/linker$bits" || { echo "Falta linker$bits en $root/system/bin" >&2; exit 1; }
 fi
 runtime="${RUNTIME_LIBS:-$prefix/lib}"
-pypath="${RUNTIME_PYTHONPATH:-$src/python/Lib:$prefix/lib}"
+py_stdlib="$src/python/Lib"
+[[ -f "$py_stdlib/encodings/utf_8.py" ]] || py_stdlib="$work/host/py311/lib/python3.11"
+pypath="${RUNTIME_PYTHONPATH:-$py_stdlib:$prefix/lib}"
 mkdir -p "$build/tmp"
 prefix_cmd=()
 if [[ "$abi" == x86 || "$abi" == armeabi-v7a ]] && (( $$ > 32768 )); then
