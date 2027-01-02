@@ -90,6 +90,7 @@ bash tools/ndk/build-apks.sh arm64-v8a x86_64 armeabi-v7a x86 riscv64
 ## 📚 Documentación y Procedencia
 
 - **[AGENTS.md](AGENTS.md)**: arquitectura NDK r30 de 5 ABI, parches y criterios de validación.
+- **[PLAN_UI_ASTER_FEA_STUDIO.md](PLAN_UI_ASTER_FEA_STUDIO.md)**: guía de diseño de interfaz, módulos multifísica, visor híbrido OpenGL ES 3.0 + SceneView y checklist para Google Play.
 - **[tools/ndk/sources.lock](tools/ndk/sources.lock)**: versiones exactas y sumas SHA-256.
 - [Code_Aster](https://gitlab.com/codeaster/src) · [TFEL/MFront](https://github.com/thelfer/tfel) · [MGIS](https://github.com/thelfer/MFrontGenericInterfaceSupport) · [Gmsh](https://gmsh.info/) · [OpenCASCADE](https://www.opencascade.com/) · [VTK](https://vtk.org/)
 
