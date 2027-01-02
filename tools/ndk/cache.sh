@@ -7,7 +7,7 @@ set -euo pipefail
 
 work="${CAE_BUILD_ROOT:-/tmp/cae-android}"
 repo="${CAE_CACHE_REPO:-Danielk10/cae-android-ndk-cache}"
-base_tag="${CAE_CACHE_TAG:-ndk30-base-v1}"
+base_tag="${CAE_CACHE_TAG:-ndk30-base-v2}"
 
 usage() {
   cat >&2 <<'EOF'
@@ -69,6 +69,10 @@ case "$cmd" in
     tar --zstd -cf "$arc" -C "$work/prefix" \
       --exclude='*OpenSees*' \
       --exclude='*opensees*' \
+      --exclude='*/bin/ccx' \
+      --exclude='*/lib/libspooles*' \
+      --exclude='*/lib/libarpack*' \
+      --exclude='*/include/spooles' \
       --exclude='*.apk' \
       --exclude='*.aab' \
       --exclude='*.jks' \
@@ -82,7 +86,7 @@ case "$cmd" in
   save-host)
     need_zstd
     items=()
-    for d in host/py311 host/gcc16 bionic; do
+    for d in host/py311 host/gcc16 host/vtk-tools bionic; do
       [[ -d "$work/$d" ]] && items+=("$d")
     done
     (( ${#items[@]} > 0 )) || { echo "No hay host/ ni bionic/ en $work" >&2; exit 1; }
@@ -151,8 +155,10 @@ case "$cmd" in
         find "$abi" \( \
           -name 'ccx*' -o -name '*spooles*' -o -name '*arpack*' \
           -o -name '*draco*' -o -name '*rapidjson*' -o -name '*tbb*' \
+          -o -name '*freetype*' -o -name '*freeimage*' -o -name 'FreeImage.h' \
           -o -name '*vtk*' -o -name '*VTK*' -o -name '*aec*' -o -name '*sz*' \
-          -o -path "$abi/include/draco*" -o -path "$abi/include/rapidjson*" \
+          -o -path "$abi/include/spooles*" -o -path "$abi/include/draco*" \
+          -o -path "$abi/include/rapidjson*" -o -path "$abi/include/freetype2*" \
           -o -path "$abi/include/tbb*" -o -path "$abi/include/oneapi*" \
           -o -path "$abi/include/vtk*" -o -path "$abi/lib/cmake/vtk*" \
         \) ! -path '*/__pycache__*' ! -name '*[Oo]pen[Ss]ees*' -print | sort -u

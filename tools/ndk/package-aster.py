@@ -268,6 +268,14 @@ def add_aster_data(dest_assets: Path, ref_abi: str):
                     rel = path.relative_to(draw_res)
                     out.write(path, arcname=f"share/opencascade/resources/DrawResources/{rel.as_posix()}")
                 break
+        # Datos VTK libproj (proj.db portable) si están presentes en el prefijo
+        vtk_proj = prefix / "share/vtk-9.7/proj"
+        if vtk_proj.is_dir():
+            for path in sorted(vtk_proj.rglob("*")):
+                if path.is_symlink() or not path.is_file() or is_elf(path):
+                    continue
+                rel = path.relative_to(vtk_proj)
+                out.write(path, arcname=f"share/vtk-9.7/proj/{rel.as_posix()}")
         gmsh_py = sp / "gmsh.py"
         if not gmsh_py.is_file():
             gmsh_py = prefix / "lib/gmsh.py"
@@ -325,12 +333,13 @@ def stage_abi(dest: Path, abi: str):
         strip_copy(src, native / name, executable=True, strip=True)
         executables.add(name)
 
-    # 2. Bibliotecas compartidas de lib/ y lib/aster/ (excluyendo cualquier binario OpenSees)
+    # 2. Bibliotecas compartidas de lib/ y lib/aster/ (excluyendo overlays ajenos y OpenSees)
     for libdir in (prefix / "lib", aster_lib):
         for path in sorted(libdir.iterdir()):
             if path.is_symlink() or not path.is_file() or path.suffix != ".so":
                 continue
-            if "opensees" in path.name.lower():
+            low = path.name.lower()
+            if "opensees" in low or low.startswith(("libspooles", "libarpack")):
                 continue
             if not is_elf(path):
                 continue
