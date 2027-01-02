@@ -29,9 +29,11 @@ La mejor estrategia es estructurar **Aster FEA Studio** alrededor de **4 módulo
 3. **📊 Módulo de Post-procesamiento Científico (MED `6.0.1` + VTK `9.7.2`):**
    - Lectura nativa de archivos `.rmed` (de la propia app o importados desde Salome-Meca / Code_Aster de escritorio).
    - Selector de campo (`DEPL`, `SIEQ_NOEU`, `SIEF_NOEU`, `TEMP`, modos propios), factor de deformada, plano de corte (*clip/slice* con VTK), escala cromática, sonda nodal (tocar/consultar nodo máximo y mínimo) y exportación a `.vtu`/`.glb`/PDF.
-4. **💻 Módulo Terminal Python + CAD/MFront:**
-   - Consola interactiva persistente con **Python `3.11` + NumPy + `code_aster` + `med` + `gmsh` + `mfront` + `DRAWEXE -b` + `mdump`**.
-   - Editor de scripts `.py` / `.comm` / `.geo` / `.mfront` / `.tcl` con plantillas listas para correr, historial, abortado seguro de procesos y compartición de resultados.
+4. **💻 Módulo de Terminal Nativa NDK (Consola Interactiva de Ingeniería):**
+   - Inspirada directamente en el módulo `terminal/` de `Calculo_Estructural` (`TerminalFragment`, `TerminalCommandExecutor`, editor de scripts), ejecutando de forma directa y segura desde `nativeLibraryDir` (W^X) **todos los binarios nativos** del ecosistema:
+     - **Intérprete y solvers:** `python3` (`libpython_bin.so` con `code_aster`, `numpy`, `med`, `gmsh`), `mfront` (`libmfront_bin.so`), `gmsh` (`libgmsh_bin.so`), `DRAWEXE -b` (`libDRAWEXE_bin.so` headless con `pload ALL` + `pload VIS` VTK), `tclsh` (`libtclsh_bin.so`) y `mdump` (`libmdump_bin.so` para inspeccionar `.rmed`).
+     - **Comandos integrados de consola y archivos:** `ls`, `cd`, `pwd`, `mkdir`, `rm`, `cat`, `cp`, `mv`, `clear`, `help` (ocultando directorios internos del sistema igual que `Calculo_Estructural`) y comandos de autodiagnóstico rápido: `test-aster`, `test-mumps`, `test-med`, `test-mfront`, `test-gmsh`, `test-draw`, `test-vtk`.
+     - **Editor de scripts y control de procesos:** edición/ejecución de `.py`, `.comm`, `.geo`, `.mfront` y `.tcl` con `android:saveEnabled="false"` (evitando `TransactionTooLargeException`), historial persistente (▲/▼), botón **Abortar** (`Process.destroyForcibly()`), copiar/compartir log e importar/exportar archivos vía `SafeIntentLauncher`.
 
 ---
 
@@ -92,9 +94,10 @@ app/src/main/
     │   ├── engine/                     # Generador code_aster POU_D_T / DKT + plantillas sísmicas/modales
     │   └── ui/                         # StructuralFragment + GridEditorView (heredado de Calculo_Estructural)
     ├── terminal/
-    │   ├── engine/                     # PythonSession (ya existente, ampliado con comandos rápidos: aster, gmsh, draw, mfront, mdump)
-    │   ├── editor/                     # Editor de scripts con saveEnabled=false (evita TransactionTooLargeException en scripts largos)
-    │   └── ui/                         # TerminalFragment (historial, plantillas, copiar, abortar, importar/exportar)
+    │   ├── engine/                     # NativeTerminalExecutor (despacho W^X: python3, gmsh, DRAWEXE, tclsh, mfront, mdump + ls/cd/cat/mkdir/rm + test-*) + PythonSession
+    │   ├── editor/                     # ScriptEditorActivity/Fragment (.py/.comm/.geo/.mfront/.tcl, saveEnabled=false)
+    │   ├── export/                     # Exportación/compartición segura de logs y scripts (SafeIntentLauncher)
+    │   └── ui/                         # TerminalFragment (barra Copiar/Abortar/Historial ▲▼, salida streaming, botones de prueba rápida)
     └── ads/                            # (Opcional si se monetiza en Play) AdMob + UMP con consentimiento, igual que Calculo_Estructural
 ```
 
@@ -112,7 +115,7 @@ app/src/main/
 ### Fase 1 — Cimientos de UI y Motor W^X (1–2 semanas)
 1. Migrar `app/build.gradle` a AndroidX Material 3 + ViewBinding + (opcional) Jetpack Compose + Kotlin `2.2.10` (misma versión que `Calculo_Estructural`).
 2. Reemplazar la `MainActivity` monolítica por una navegación de **4 pestañas**: **Sólidos/Multifísica**, **Estructuras**, **Visor 3D**, **Terminal**.
-3. Encapsular `PythonSession` + `GmshMedRunner` + `AsterRunner` con cancelación segura (`Process.destroyForcibly()`), progreso en vivo y lectura de `PROJ_DATA`, `CASROOT`, `DRAWHOME`, `TCL_LIBRARY`, `ASTER_DATADIR`.
+3. Implementar el **Módulo de Terminal Nativa NDK** (`NativeTerminalExecutor` + `PythonSession` + `TerminalFragment` + editor de scripts) despachando directamente `libpython_bin.so`, `libgmsh_bin.so`, `libDRAWEXE_bin.so`, `libtclsh_bin.so`, `libmfront_bin.so` y `libmdump_bin.so` con cancelación segura (`Process.destroyForcibly()`), historial, `test-*` integrados y variables `PROJ_DATA`, `CASROOT`, `DRAWHOME`, `TCL_LIBRARY`, `ASTER_DATADIR`.
 4. Añadir pantalla **Acerca de / Licencias GPL v3.0** (Code_Aster, TFEL/MFront, Gmsh, OCCT, VTK, MUMPS, Python) y gestor de proyectos en `filesDir/projects/`.
 
 ### Fase 2 — Visor 3D Híbrido (OpenGL ES 3.0 + SceneView) y Puente C++ JNI (2 semanas)
